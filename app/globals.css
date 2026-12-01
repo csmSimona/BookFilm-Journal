@@ -1,0 +1,155 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--paper);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--ink);
+  --color-primary-foreground: var(--paper);
+  --color-secondary: var(--paper-deep);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--paper-deep);
+  --color-muted-foreground: var(--ink-soft);
+  --color-accent: var(--paper-deep);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: #9c4a3c;
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--ink-soft);
+
+  --font-sans: var(--font-inter), var(--font-noto-sans-sc), ui-sans-serif, sans-serif;
+  --font-serif: var(--font-playfair), var(--font-noto-serif-sc), Georgia, serif;
+  --font-cn: var(--font-noto-serif-sc), var(--font-playfair), serif;
+  --font-cn-sans: var(--font-noto-sans-sc), var(--font-inter), sans-serif;
+
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
+}
+
+:root {
+  --paper: #f5f3ee;
+  --paper-deep: #ece8df;
+  --surface: #ffffff;
+  --ink: #252525;
+  --ink-soft: #888888;
+  --line: #ddd7cb;
+  --accent-brown: #8a6544;
+  --radius: 0px;
+}
+
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+  }
+  ::selection {
+    background: #252525;
+    color: #f5f3ee;
+  }
+}
+
+@utility u-label {
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+@utility poster-noise {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  opacity: 0.5;
+  background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPScxODAnIGhlaWdodD0nMTgwJz48ZmlsdGVyIGlkPSduJz48ZmVUdXJidWxlbmNlIHR5cGU9J2ZyYWN0YWxOb2lzZScgYmFzZUZyZXF1ZW5jeT0nMC45JyBudW1PY3RhdmVzPSczJyBzdGl0Y2hUaWxlcz0nc3RpdGNoJy8+PGZlQ29sb3JNYXRyaXggdHlwZT0nc2F0dXJhdGUnIHZhbHVlcz0nMCcvPjwvZmlsdGVyPjxyZWN0IHdpZHRoPScxODAnIGhlaWdodD0nMTgwJyBmaWx0ZXI9J3VybCgjbiknIG9wYWNpdHk9JzAuMDU1Jy8+PC9zdmc+");
+  mix-blend-mode: multiply;
+}
+
+@utility hairline {
+  border-top: 1px solid var(--line);
+}
+
+@layer components {
+  /* Editorial form fields — no boxes, only hairlines */
+  .field-line {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid transparent;
+    border-radius: 0;
+    padding: 4px 0 6px;
+    font-family: var(--font-cn-sans);
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink);
+    outline: none;
+    transition: border-color 160ms ease;
+    resize: none;
+  }
+  .field-line::placeholder {
+    color: #b4ad9f;
+  }
+  .field-line:hover {
+    border-bottom-color: var(--line);
+  }
+  .field-line:focus {
+    border-bottom-color: var(--ink);
+  }
+  .field-serif {
+    font-family: var(--font-cn);
+    font-size: 15px;
+    letter-spacing: 0.01em;
+  }
+
+  /* Slim editorial scrollbars */
+  .slim-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #cfc8ba transparent;
+  }
+  .slim-scroll::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  .slim-scroll::-webkit-scrollbar-thumb {
+    background: #cfc8ba;
+    border-radius: 999px;
+  }
+  .slim-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .drag-ghost {
+    opacity: 0.35;
+  }
+  .drop-target {
+    box-shadow: inset 0 2px 0 0 #8a6544;
+  }
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+}
