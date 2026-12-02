@@ -21,7 +21,18 @@ export interface PeriodInfo {
   fileSlug: string;
 }
 
-export type TemplateId = "edition" | "collection" | "notes";
+export type TemplateId =
+  | "museum"
+  | "library"
+  | "monthly"
+  | "gazette"
+  | "filmroll"
+  | "moodboard"
+  | "personal"
+  | "report"
+  | "edition"
+  | "collection"
+  | "notes";
 export type PaletteId = "ivory" | "sage" | "ink" | "sand" | "mist" | "forest";
 export type LayoutId = "a" | "b" | "c" | "d";
 

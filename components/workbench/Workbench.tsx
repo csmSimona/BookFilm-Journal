@@ -73,7 +73,7 @@ export function Workbench() {
           <div className="font-serif text-[22px] tracking-[0.22em] text-[#252525]">
             MONTHLY JOURNAL
           </div>
-          <div className="u-label mt-4">正在打开本期…</div>
+          <div className="u-label mt-4">加载中…</div>
         </div>
       </div>
     );

@@ -9,7 +9,7 @@
 ## 功能特性
 
 - **书 · 影 · 音三类记录**：标题、作者/导演/音乐人、年份、0.5 分制评分、短评与封面，支持拖拽调整顺序。
-- **三种海报模板**：`MONTHLY EDITION`（杂志拼图）、`THE COLLECTION`（作品收藏集）、`MONTHLY NOTES`（列表笔记）。
+- **十一种海报模板**：四组新系列共 8 套独立版式——`ARCHIVE`（博物馆档案 / 私人图书馆）、`EDITORIAL`（独立月刊 / 文化公报）、`VISUAL`（胶片日记 / 情绪拼贴）、`PERSONAL`（私人手账 / 文化报告），另有 3 套经典模板（`CLASSIC EDITION` / `CLASSIC COLLECTION` / `CLASSIC NOTES`）。每套模板拥有独立的排版逻辑，支持两套布局切换。
 - **四种拼图布局**：单封拼图、双封拼图、三封拼图、等分栅格，按作品数量自动优化封面尺寸，封面再多也会完整展示，不做数量截断。
 - **六套配色**：暖白、灰绿、墨夜、暖沙、雾蓝、森绿。
 - **灵活的时间范围**：单月、季度、自定义多月份；连续月份自动压缩为区间标题（如 `SEP–OCT`），跨年自动标注年份。
@@ -53,17 +53,17 @@ npm run start
 1. **选择时间范围**：顶部切换「单月 / 季度 / 多月份」。季度下可切换年份与季度，多月份下勾选任意月份。
 2. **录入内容**：在左侧对应分类点击「添加」，填写标题、作者、年份、评分与感受；点击封面可上传图片。
 3. **调整顺序**：悬停条目左侧出现的拖拽手柄，上下拖动即可排序。
-4. **选择模板与配色**：顶部切换 `MONTHLY EDITION` / `THE COLLECTION` / `MONTHLY NOTES`，以及颜色与拼图布局。
+4. **选择模板与配色**：顶部先选系列（ARCHIVE / EDITORIAL / VISUAL / PERSONAL / CLASSIC），再选择该系列下的模板，以及颜色与布局。
 5. **设置主题与最爱**：填写「本月主题」，并在「本期最爱」下拉中选择当月（或当前汇总范围）的代表作品。
 6. **导出海报**：点击右上角「导出海报」下载 PNG。
 
 > 数据只保存在当前浏览器。清空缓存或更换浏览器会丢失记录，重要内容建议定期导出海报留存。
 
-## 模板预览
+## 经典模板预览
 
-| MONTHLY EDITION | THE COLLECTION | MONTHLY NOTES |
+| CLASSIC EDITION | CLASSIC COLLECTION | CLASSIC NOTES |
 | --- | --- | --- |
-| <img src="docs/screenshots/poster-edition.jpg" width="260" alt="MONTHLY EDITION" /> | <img src="docs/screenshots/poster-collection.jpg" width="260" alt="THE COLLECTION" /> | <img src="docs/screenshots/poster-notes.jpg" width="260" alt="MONTHLY NOTES" /> |
+| <img src="docs/screenshots/poster-edition.jpg" width="260" alt="CLASSIC EDITION" /> | <img src="docs/screenshots/poster-collection.jpg" width="260" alt="CLASSIC COLLECTION" /> | <img src="docs/screenshots/poster-notes.jpg" width="260" alt="CLASSIC NOTES" /> |
 
 多月份汇总（例如九月 + 十月），标题会自动变为 `SEP–OCT` 并标注年份：
 
@@ -76,7 +76,7 @@ app/                    # 页面入口与全局样式
 components/
   editor/               # 左侧编辑面板（月份、主题、作品列表、导入）
   poster/
-    templates/          # 三套海报模板
+    templates/          # 海报模板（8 套新系列 + 3 套经典）
     shared.tsx          # 封面、分隔线、评分等共用组件
 lib/
   types.ts              # 数据模型与分类元信息

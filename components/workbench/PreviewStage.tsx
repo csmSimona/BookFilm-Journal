@@ -6,17 +6,10 @@ import {
   usePeriod,
   useViewDoc,
 } from "@/store/useJournalStore";
-import { PALETTES, PALETTE_LIST, TEMPLATE_META } from "@/lib/palettes";
+import { PALETTES, PALETTE_LIST, TEMPLATE_GROUPS, TEMPLATE_META } from "@/lib/palettes";
 import { Poster } from "@/components/poster/Poster";
-import type { LayoutId, TemplateId } from "@/lib/types";
+import type { LayoutId } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const TEMPLATE_IDS: TemplateId[] = ["edition", "collection", "notes"];
-const SHORT_LABEL: Record<TemplateId, string> = {
-  edition: "EDITION",
-  collection: "COLLECTION",
-  notes: "NOTES",
-};
 
 export function PreviewStage() {
   const doc = useViewDoc();
@@ -44,45 +37,74 @@ export function PreviewStage() {
   }, []);
 
   const layoutOptions = TEMPLATE_META[design.template].layouts;
+  const activeGroup =
+    TEMPLATE_GROUPS.find((group) => group.ids.includes(design.template)) ?? TEMPLATE_GROUPS[0];
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#EDE8DE]">
       {/* Template & design controls */}
-      <div className="border-b border-[#DDD7CB] bg-[#F5F3EE]/60 px-5 py-3 lg:px-7">
-        <div className="flex flex-wrap items-center justify-between gap-y-3">
-          <div className="slim-scroll -mx-1 flex max-w-full items-end gap-5 overflow-x-auto px-1 pb-[2px]">
-            {TEMPLATE_IDS.map((id, i) => {
-              const active = design.template === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setDesign({ template: id, layout: "a" })}
-                  className={cn(
-                    "group relative shrink-0 whitespace-nowrap pb-2 text-left transition-colors",
-                    active ? "text-[#252525]" : "text-[#9A9282] hover:text-[#5B5548]",
-                  )}
-                >
-                  <span className="mr-1.5 text-[8px] tracking-[0.12em] text-[#8A6544]">
-                    0{i + 1}
-                  </span>
-                  <span className="hidden text-[10px] tracking-[0.18em] sm:inline">
-                    {TEMPLATE_META[id].name}
-                  </span>
-                  <span className="text-[9px] tracking-[0.16em] sm:hidden">
-                    {SHORT_LABEL[id]}
-                  </span>
-                  <span
-                    className={cn(
-                      "absolute bottom-0 left-0 h-[1.5px] w-full origin-left transition-transform",
-                      active ? "scale-x-100 bg-[#252525]" : "scale-x-0 bg-transparent",
-                    )}
-                  />
-                </button>
-              );
-            })}
-          </div>
+      <div className="border-b border-[#DDD7CB] bg-[#F5F3EE]/60 px-5 pb-2.5 pt-2 lg:px-7">
+        {/* Row 1 — series tabs + vertical rule */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {TEMPLATE_GROUPS.map((group) => {
+            const active = group.id === activeGroup.id;
+            return (
+              <button
+                key={group.id}
+                type="button"
+                onClick={() => setDesign({ template: group.ids[0], layout: "a" })}
+                className={cn(
+                  "shrink-0 whitespace-nowrap border-b-[1.5px] pb-1.5 text-[9px] tracking-[0.18em] transition-colors",
+                  active
+                    ? "border-[#252525] text-[#252525]"
+                    : "border-transparent text-[#9A9282] hover:text-[#5B5548]",
+                )}
+              >
+                {group.name}
+                <span className="ml-1 text-[7px] tracking-[0.08em] text-[#B3AA9A]">
+                  {group.cn}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
+        {/* Row 2 — template buttons, wrap freely on their own line */}
+        <div className="mt-1.5 flex flex-wrap items-end gap-4 border-t border-[#DDD7CB]/70 pt-2">
+          {activeGroup.ids.map((id) => {
+            const active = design.template === id;
+            const meta = TEMPLATE_META[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setDesign({ template: id, layout: "a" })}
+                title={`${meta.name} · ${meta.cn}`}
+                className={cn(
+                  "group relative shrink-0 whitespace-nowrap pb-1.5 text-left transition-colors",
+                  active ? "text-[#252525]" : "text-[#9A9282] hover:text-[#5B5548]",
+                )}
+              >
+                <span className="mr-1.5 text-[8px] tracking-[0.12em] text-[#8A6544]">
+                  {meta.code}
+                </span>
+                <span className="text-[10px] tracking-[0.18em]">{meta.name}</span>
+                <span className="ml-1 text-[7px] tracking-[0.08em] text-[#B3AA9A]">
+                  {meta.cn}
+                </span>
+                <span
+                  className={cn(
+                    "absolute bottom-0 left-0 h-[1.5px] w-full origin-left transition-transform",
+                    active ? "scale-x-100 bg-[#252525]" : "scale-x-0 bg-transparent",
+                  )}
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Row 3 — palette + layout + hint */}
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3 pt-1.5">
           <div className="flex flex-wrap items-center gap-5">
             <div className="flex items-center gap-2.5">
               <span className="u-label text-[7px]!">配色</span>
@@ -134,6 +156,10 @@ export function PreviewStage() {
               </div>
             </div>
           </div>
+
+          <span className="hidden shrink-0 text-[7.5px] tracking-[0.14em] text-[#B3AA9A] sm:block">
+            {TEMPLATE_META[design.template].hint}
+          </span>
         </div>
       </div>
 

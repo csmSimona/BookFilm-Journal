@@ -73,9 +73,10 @@ export const PALETTE_LIST = Object.values(PALETTES);
 
 export const TEMPLATE_META = {
   edition: {
-    name: "MONTHLY EDITION",
-    cn: "月度杂志",
-    hint: "独立杂志封面 · 主推模板",
+    name: "CLASSIC EDITION",
+    cn: "经典杂志",
+    code: "01",
+    hint: "杂志拼图",
     layouts: [
       { id: "a", label: "单封拼图" },
       { id: "c", label: "双封拼图" },
@@ -84,8 +85,9 @@ export const TEMPLATE_META = {
     ],
   },
   collection: {
-    name: "THE COLLECTION",
-    cn: "收藏集",
+    name: "CLASSIC COLLECTION",
+    cn: "经典收藏",
+    code: "02",
     hint: "错落档案 · 封面为主",
     layouts: [
       { id: "a", label: "错落排列" },
@@ -93,12 +95,106 @@ export const TEMPLATE_META = {
     ],
   },
   notes: {
-    name: "MONTHLY NOTES",
-    cn: "月度手记",
+    name: "CLASSIC NOTES",
+    cn: "经典手记",
+    code: "03",
     hint: "文字优先 · 留白节奏",
     layouts: [
       { id: "a", label: "标准行距" },
       { id: "b", label: "紧凑排版" },
     ],
   },
+  museum: {
+    name: "MUSEUM ARCHIVE",
+    cn: "博物馆档案",
+    code: "04",
+    hint: "博物馆展览目录 · 藏品标签",
+    layouts: [
+      { id: "a", label: "展厅网格" },
+      { id: "b", label: "藏品目录" },
+    ],
+  },
+  library: {
+    name: "PRIVATE LIBRARY",
+    cn: "私人图书馆",
+    code: "05",
+    hint: "书架陈列 · 封面与书脊",
+    layouts: [
+      { id: "a", label: "书架陈列" },
+      { id: "b", label: "书脊索引" },
+    ],
+  },
+  monthly: {
+    name: "MONTHLY EDITION",
+    cn: "独立月刊",
+    code: "06",
+    hint: "大字号月份 · 不对称网格",
+    layouts: [
+      { id: "a", label: "主视觉" },
+      { id: "b", label: "目录页" },
+    ],
+  },
+  gazette: {
+    name: "CULTURE GAZETTE",
+    cn: "文化公报",
+    code: "07",
+    hint: "多栏报纸 · 图文短评",
+    layouts: [
+      { id: "a", label: "三栏版面" },
+      { id: "b", label: "头条版面" },
+    ],
+  },
+  filmroll: {
+    name: "FILM DIARY",
+    cn: "胶片日记",
+    code: "08",
+    hint: "胶片画格 · 连续叙事",
+    layouts: [
+      { id: "a", label: "三格胶片" },
+      { id: "b", label: "五格长卷" },
+    ],
+  },
+  moodboard: {
+    name: "MOODBOARD",
+    cn: "情绪拼贴",
+    code: "09",
+    hint: "自由拼贴 · 主题取色",
+    layouts: [
+      { id: "a", label: "自由拼贴" },
+      { id: "b", label: "网格拼贴" },
+    ],
+  },
+  personal: {
+    name: "PERSONAL NOTES",
+    cn: "私人手账",
+    code: "10",
+    hint: "纸张纹理 · 手写便签",
+    layouts: [
+      { id: "a", label: "方格纸" },
+      { id: "b", label: "横线纸" },
+    ],
+  },
+  report: {
+    name: "CULTURE REPORT",
+    cn: "文化报告",
+    code: "11",
+    hint: "大字数据 · 理性网格",
+    layouts: [
+      { id: "a", label: "数据看板" },
+      { id: "b", label: "极简清单" },
+    ],
+  },
 } as const;
+
+export const TEMPLATE_GROUPS: {
+  id: string;
+  name: string;
+  cn: string;
+  ids: (keyof typeof TEMPLATE_META)[];
+}[] = [
+  { id: "classic", name: "CLASSIC", cn: "经典", ids: ["edition", "collection", "notes"] },
+  { id: "archive", name: "ARCHIVE", cn: "档案", ids: ["museum", "library"] },
+  { id: "editorial", name: "EDITORIAL", cn: "编辑", ids: ["monthly", "gazette"] },
+  { id: "visual", name: "VISUAL", cn: "视觉", ids: ["filmroll", "moodboard"] },
+  { id: "personal", name: "PERSONAL", cn: "私人", ids: ["personal", "report"] },
+];
