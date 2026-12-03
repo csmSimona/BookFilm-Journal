@@ -1,5 +1,6 @@
 import { CATEGORY_META, flattenWorks } from "@/lib/types";
 import type { JournalDesign, JournalDoc, Palette, PeriodInfo } from "@/lib/types";
+import { withAlpha } from "@/lib/theme";
 import { periodLabelCn, periodTitleCn, periodTitleEn } from "@/lib/period";
 import { CN_SANS, CN_SERIF, Cover, Frame, SERIF, formatRating, micro } from "../shared";
 
@@ -12,13 +13,7 @@ interface Props {
 
 type Entry = ReturnType<typeof flattenWorks>[number];
 
-const FILM_BG = "#14110E";
-const FILM_PANEL = "#0A0807";
-const FILM_PAPER = "#E9DFC7";
-const FILM_DIM = "#A2947B";
-const FILM_LINE = "#2B241D";
-
-function Sprockets({ holes }: { holes: number }) {
+function Sprockets({ holes, p }: { holes: number; p: Palette }) {
   return (
     <div
       style={{
@@ -37,7 +32,7 @@ function Sprockets({ holes }: { holes: number }) {
             width: 9,
             height: 13,
             borderRadius: 2,
-            background: "rgba(233,223,199,0.26)",
+            background: withAlpha(p.textPrimary, 0.24),
             display: "block",
             marginLeft: 3,
           }}
@@ -65,8 +60,8 @@ function FrameCell({
           position: "relative",
           flex: 1,
           minHeight: 0,
-          background: entry ? FILM_PANEL : "#070605",
-          border: `1px solid ${FILM_LINE}`,
+          background: entry ? p.surface : p.coverBackground,
+          border: `1px solid ${p.divider}`,
           padding: 4,
           display: "flex",
           overflow: "hidden",
@@ -79,15 +74,14 @@ function FrameCell({
               p={p}
               fit={entry.category === "music" ? "contain" : "cover"}
               style={{ width: "100%", height: "100%", border: "none" }}
-              imgStyle={{ filter: "sepia(0.22) saturate(0.9) contrast(0.96)" }}
             />
             <span
               style={{
                 position: "absolute",
                 left: 8,
                 top: 8,
-                background: "rgba(10,8,7,0.66)",
-                color: FILM_PAPER,
+                background: withAlpha(p.textPrimary, 0.72),
+                color: p.background,
                 fontFamily: CN_SANS,
                 fontSize: 6.5,
                 letterSpacing: "0.12em",
@@ -107,7 +101,7 @@ function FrameCell({
               justifyContent: "center",
             }}
           >
-            <span style={{ fontFamily: SERIF, fontSize: 11, color: FILM_LINE }}>—</span>
+            <span style={{ fontFamily: SERIF, fontSize: 11, color: p.divider }}>—</span>
           </div>
         )}
       </div>
@@ -127,7 +121,7 @@ function FrameCell({
               fontFamily: CN_SERIF,
               fontSize: 10.5,
               letterSpacing: "0.03em",
-              color: entry ? FILM_PAPER : FILM_LINE,
+              color: entry ? p.textPrimary : p.divider,
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
@@ -140,7 +134,7 @@ function FrameCell({
               fontFamily: CN_SANS,
               fontSize: 6,
               letterSpacing: "0.08em",
-              color: FILM_DIM,
+              color: p.muted,
               marginTop: 2,
               overflow: "hidden",
               textOverflow: "ellipsis",
@@ -159,7 +153,7 @@ function FrameCell({
             fontFamily: SERIF,
             fontSize: 6,
             letterSpacing: "0.08em",
-            color: FILM_DIM,
+            color: p.muted,
             flex: "none",
           }}
         >
@@ -197,7 +191,7 @@ export function FilmDiary({ doc, design, palette: p, period }: Props) {
   };
 
   return (
-    <Frame p={p} style={{ background: FILM_BG }}>
+    <Frame p={p}>
       <div
         style={{
           position: "relative",
@@ -208,7 +202,7 @@ export function FilmDiary({ doc, design, palette: p, period }: Props) {
           padding: "50px 58px 40px",
           display: "flex",
           flexDirection: "column",
-          color: FILM_PAPER,
+          color: p.textPrimary,
         }}
       >
         {/* Header */}
@@ -218,19 +212,19 @@ export function FilmDiary({ doc, design, palette: p, period }: Props) {
               fontFamily: SERIF,
               fontSize: 11,
               letterSpacing: "0.42em",
-              color: FILM_PAPER,
+              color: p.textPrimary,
             }}
           >
             FILM DIARY
           </span>
-          <span style={{ ...micro(p, { fontSize: 6.5, letterSpacing: "0.3em" }), color: FILM_DIM }}>
+          <span style={{ ...micro(p, { fontSize: 6.5, letterSpacing: "0.3em" }), color: p.muted }}>
             KODAK 400TX · 35MM · CONTACT SHEET
           </span>
-          <span style={{ ...micro(p, { fontSize: 6.5, letterSpacing: "0.24em" }), color: FILM_DIM }}>
+          <span style={{ ...micro(p, { fontSize: 6.5, letterSpacing: "0.24em" }), color: p.muted }}>
             ROLL {period.volLabel} / {period.yearLabel}
           </span>
         </div>
-        <div style={{ height: 1, background: FILM_LINE, marginTop: 12 }} />
+        <div style={{ height: 1, background: p.divider, marginTop: 12 }} />
 
         <div
           style={{
@@ -249,7 +243,7 @@ export function FilmDiary({ doc, design, palette: p, period }: Props) {
                 fontSize: bigSize,
                 lineHeight: 0.78,
                 letterSpacing: "-0.04em",
-                color: FILM_PAPER,
+                color: p.textPrimary,
                 fontWeight: 500,
                 whiteSpace: "nowrap",
               }}
@@ -262,7 +256,7 @@ export function FilmDiary({ doc, design, palette: p, period }: Props) {
                   fontFamily: CN_SERIF,
                   fontSize: 24,
                   letterSpacing: "0.24em",
-                  color: FILM_PAPER,
+                  color: p.textPrimary,
                 }}
               >
                 {periodTitleCn(period)}胶片日记
@@ -272,7 +266,7 @@ export function FilmDiary({ doc, design, palette: p, period }: Props) {
                   fontFamily: SERIF,
                   fontSize: 13,
                   letterSpacing: "0.22em",
-                  color: FILM_DIM,
+                  color: p.muted,
                   marginTop: 7,
                 }}
               >
@@ -291,7 +285,7 @@ export function FilmDiary({ doc, design, palette: p, period }: Props) {
             >
               {String(all.length).padStart(2, "0")}
             </div>
-            <div style={{ ...micro(p, { fontSize: 6.5, letterSpacing: "0.2em" }), color: FILM_DIM }}>
+            <div style={{ ...micro(p, { fontSize: 6.5, letterSpacing: "0.2em" }), color: p.muted }}>
               FRAMES · {holes} EXPOSURES
             </div>
           </div>
@@ -303,13 +297,13 @@ export function FilmDiary({ doc, design, palette: p, period }: Props) {
               flex: "none",
               marginTop: 12,
               paddingTop: 10,
-              borderTop: `1px solid ${FILM_LINE}`,
+              borderTop: `1px solid ${p.divider}`,
               display: "flex",
               alignItems: "baseline",
               gap: 12,
             }}
           >
-            <span style={{ ...micro(p, { fontSize: 6.5, letterSpacing: "0.22em" }), color: FILM_DIM }}>
+            <span style={{ ...micro(p, { fontSize: 6.5, letterSpacing: "0.22em" }), color: p.muted }}>
               THEME
             </span>
             <span
@@ -317,7 +311,7 @@ export function FilmDiary({ doc, design, palette: p, period }: Props) {
                 fontFamily: CN_SERIF,
                 fontSize: 15,
                 letterSpacing: "0.14em",
-                color: FILM_PAPER,
+                color: p.textPrimary,
               }}
             >
               「{doc.theme}」
@@ -350,11 +344,11 @@ export function FilmDiary({ doc, design, palette: p, period }: Props) {
                   display: "flex",
                   gap: 10,
                   padding: "10px 8px",
-                  background: FILM_PANEL,
-                  border: `1px solid ${FILM_LINE}`,
+                  background: p.surface,
+                  border: `1px solid ${p.divider}`,
                 }}
               >
-                <Sprockets holes={holes} />
+                <Sprockets holes={holes} p={p} />
                 <div
                   style={{
                     flex: 1,
@@ -374,7 +368,7 @@ export function FilmDiary({ doc, design, palette: p, period }: Props) {
                     />
                   ))}
                 </div>
-                <Sprockets holes={holes} />
+                <Sprockets holes={holes} p={p} />
               </div>
             );
           })}
@@ -386,14 +380,14 @@ export function FilmDiary({ doc, design, palette: p, period }: Props) {
             flex: "none",
             marginTop: 14,
             paddingTop: 10,
-            borderTop: `1px solid ${FILM_LINE}`,
+            borderTop: `1px solid ${p.divider}`,
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
             gap: 16,
           }}
         >
-          <span style={{ ...micro(p, { fontSize: 6.5, letterSpacing: "0.22em" }), color: FILM_DIM }}>
+          <span style={{ ...micro(p, { fontSize: 6.5, letterSpacing: "0.22em" }), color: p.muted }}>
             {periodLabelCn(period)} · 书 {String(counts.books).padStart(2, "0")} / 影{" "}
             {String(counts.films).padStart(2, "0")} / 音 {String(counts.music).padStart(2, "0")}
           </span>
@@ -407,7 +401,7 @@ export function FilmDiary({ doc, design, palette: p, period }: Props) {
           >
             {doc.favorite ? `本期最爱 · ${doc.favorite}` : "A PERSONAL FILM DIARY"}
           </span>
-          <span style={{ ...micro(p, { fontSize: 6.5, letterSpacing: "0.2em" }), color: FILM_DIM }}>
+          <span style={{ ...micro(p, { fontSize: 6.5, letterSpacing: "0.2em" }), color: p.muted }}>
             {slots} SLOTS · HAND-DEVELOPED
           </span>
         </div>

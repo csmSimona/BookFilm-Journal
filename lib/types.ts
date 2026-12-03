@@ -1,6 +1,6 @@
 export type Category = "books" | "films" | "music";
 
-export type PeriodMode = "month" | "quarter" | "custom";
+export type PeriodMode = "month" | "quarter" | "custom" | "year";
 
 export interface PeriodInfo {
   mode: PeriodMode;
@@ -28,12 +28,88 @@ export type TemplateId =
   | "gazette"
   | "filmroll"
   | "moodboard"
-  | "personal"
-  | "report"
   | "edition"
   | "collection"
-  | "notes";
-export type PaletteId = "ivory" | "sage" | "ink" | "sand" | "mist" | "forest";
+  | "notes"
+  | "annual_review"
+  | "reading_year"
+  | "watching_year";
+export type PaletteId =
+  | "mist-forest"
+  | "lavender"
+  | "blue-hour"
+  | "rose-edit"
+  | "terra"
+  | "glacier"
+  | "monochrome"
+  | "cobalt"
+  /** —— 经典配色（旧版保留）—— */
+  | "ivory"
+  | "sage"
+  | "ink"
+  | "sand"
+  | "mist"
+  | "forest"
+  /** —— 用户自定义配色（custom-<timestamp>，持久化在 store.customThemes）—— */
+  | (string & {});
+
+/** 单本作品海报模板 id（书籍 3 套 + 电影 3 套）。 */
+export type SingleTemplateId =
+  | "book_ticket"
+  | "book_editorial"
+  | "book_archive"
+  | "film_ticket"
+  | "film_editorial"
+  | "film_archive";
+
+export type SingleCategory = "books" | "films";
+
+/**
+ * 单本作品海报的扩展信息（按作品 id 存储）。
+ * 全部字段可选：只有用户填写过的内容才会展示，禁止编造。
+ * template / palette 为该作品的海报设计选择，切换模板时保留配色。
+ */
+export interface SingleWorkMeta {
+  // —— 书籍扩展字段 ——
+  translator?: string;
+  publisher?: string;
+  isbn?: string;
+  wordCount?: string;
+  readStart?: string;
+  readEnd?: string;
+  readDays?: string;
+  // —— 电影扩展字段 ——
+  titleEn?: string;
+  cast?: string;
+  country?: string;
+  genre?: string;
+  runtime?: string;
+  watchDate?: string;
+  // —— 通用：评价与排版 ——
+  /** 金句摘录 */
+  quote?: string;
+  /** 一句话评价 */
+  oneLiner?: string;
+  /** 完整书评 / 影评（默认回退到作品自带的 note） */
+  review?: string;
+  /** 评价展示模式 */
+  reviewMode?: "quote" | "full" | "oneline";
+  /** 评论字号缩放（12–20，相对基准） */
+  reviewSize?: number;
+  /** 评论对齐方式 */
+  reviewAlign?: "left" | "center";
+  /** 个人署名 */
+  signature?: string;
+  /** 收藏编号（留空时自动按作品 id 生成稳定编号） */
+  collectionNo?: string;
+  // —— 设计选择（每作品独立） ——
+  template?: SingleTemplateId;
+  palette?: PaletteId;
+  /** 仅票根模式：预览与导出只保留票根本体（无衬纸画布），打孔位置透明。 */
+  ticketOnly?: boolean;
+}
+/** 与 PaletteId 同义的语义别名：主题系统统一使用该类型名。 */
+export type ThemeId = PaletteId;
 export type LayoutId = "a" | "b" | "c" | "d";
 
 export interface Work {
@@ -66,16 +142,60 @@ export interface JournalDesign {
   layout: LayoutId;
 }
 
-export interface Palette {
+/** 主题完整设计 Token（10 项）。所有海报模板统一从这里取色。 */
+export interface ThemeColors {
+  /** 海报背景色 */
+  background: string;
+  /** 内容衬底色 */
+  surface: string;
+  /** 主文字颜色 */
+  textPrimary: string;
+  /** 辅助文字颜色 */
+  textSecondary: string;
+  /** 强调色 */
+  accent: string;
+  /** 次强调色 */
+  accentSecondary: string;
+  /** 分割线颜色 */
+  divider: string;
+  /** 弱化信息颜色 */
+  muted: string;
+  /** 封面图片衬底色 */
+  coverBackground: string;
+  /** 装饰元素颜色 */
+  decorative: string;
+}
+
+/** 预设主题配置（lib/theme.ts 中维护，海报组件不得硬编码颜色）。 */
+export interface PosterTheme {
   id: PaletteId;
   name: string;
   latinName: string;
+  description: string;
+  colors: ThemeColors;
+  /**
+   * "classic" 表示旧版保留的经典配色；"custom" 表示用户自定义配色，选择器中单独分组展示；
+   * "classic" 表示旧版保留的经典配色；"custom" 表示用户自定义/自动生成配色。
+   */
+  series?: "classic" | "custom";
+}
+
+/**
+ * 海报渲染使用的完整调色板：Theme 完整 token + 旧字段别名。
+ * bg/ink/soft/line 为历史模板使用的别名，与新 token 一一对应。
+ */
+export interface Palette extends ThemeColors {
+  id: PaletteId;
+  name: string;
+  latinName: string;
+  /** = background */
   bg: string;
+  /** = textPrimary */
   ink: string;
+  /** = textSecondary */
   soft: string;
+  /** = divider */
   line: string;
-  accent: string;
-  surface: string;
 }
 
 export const CATEGORY_META: Record<

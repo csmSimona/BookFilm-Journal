@@ -1,15 +1,16 @@
 import type { JournalDesign, JournalDoc, Palette, PeriodInfo } from "@/lib/types";
+import { AnnualReview } from "./templates/AnnualReview";
 import { CultureGazette } from "./templates/CultureGazette";
-import { CultureReport } from "./templates/CultureReport";
 import { FilmDiary } from "./templates/FilmDiary";
 import { Moodboard } from "./templates/Moodboard";
 import { MonthlyMagazine } from "./templates/MonthlyMagazine";
 import { MonthlyEdition } from "./templates/MonthlyEdition";
 import { MonthlyNotes } from "./templates/MonthlyNotes";
 import { MuseumArchive } from "./templates/MuseumArchive";
-import { PersonalNotes } from "./templates/PersonalNotes";
 import { PrivateLibrary } from "./templates/PrivateLibrary";
+import { ReadingYear } from "./templates/ReadingYear";
 import { TheCollection } from "./templates/TheCollection";
+import { WatchingYear } from "./templates/WatchingYear";
 
 export function Poster({
   doc,
@@ -37,14 +38,16 @@ export function Poster({
       return <FilmDiary {...props} />;
     case "moodboard":
       return <Moodboard {...props} />;
-    case "personal":
-      return <PersonalNotes {...props} />;
-    case "report":
-      return <CultureReport {...props} />;
     case "collection":
       return <TheCollection {...props} />;
     case "notes":
       return <MonthlyNotes {...props} />;
+    case "annual_review":
+      return <AnnualReview {...props} />;
+    case "reading_year":
+      return <ReadingYear {...props} />;
+    case "watching_year":
+      return <WatchingYear {...props} />;
     case "edition":
     default:
       return <MonthlyEdition {...props} />;

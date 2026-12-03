@@ -3,13 +3,21 @@
 import { useEffect, useRef, useState } from "react";
 import {
   useJournalStore,
+  useActivePalette,
   usePeriod,
+  useSinglePalette,
+  useSingleWork,
   useViewDoc,
+  useWorkSerial,
 } from "@/store/useJournalStore";
-import { PALETTES } from "@/lib/palettes";
 import { Poster } from "@/components/poster/Poster";
+import { SinglePoster } from "@/components/poster/single/SinglePoster";
+import { singlePosterHeight } from "@/components/poster/single/shared";
 import { exportPosterPng } from "@/lib/export";
 import { EditorPanel } from "@/components/editor/EditorPanel";
+import { AnnualEditor } from "@/components/editor/AnnualEditor";
+import { SingleEditor } from "./SingleEditor";
+import { SingleStage } from "./SingleStage";
 import { TopBar } from "./TopBar";
 import { PreviewStage } from "./PreviewStage";
 
@@ -24,7 +32,41 @@ export function Workbench() {
   const setDesign = useJournalStore((s) => s.setDesign);
   const markSaved = useJournalStore((s) => s.markSaved);
   const resetDoc = useJournalStore((s) => s.resetDoc);
-  const palette = PALETTES[design.palette];
+  const mode = useJournalStore((s) => s.mode);
+  const setMode = useJournalStore((s) => s.setMode);
+  const palette = useActivePalette();
+  const single = useSingleWork();
+  const singleMetas = useJournalStore((s) => s.singleMetas);
+  const singleCategory = useJournalStore((s) => s.singleCategory);
+  const singlePalette = useSinglePalette();
+  // 票根模板评论过长时画布自动加高，导出节点尺寸与预览保持一致
+  const singleMeta = single ? singleMetas[single.work.id] : undefined;
+  const serial = useWorkSerial(single?.work.id);
+  // 仅票根模式：导出节点只含票根本体（宽 780、高随内容），PNG 透明背景
+  const ticketOnlyMode = mode === "single" && Boolean(singleMeta?.ticketOnly);
+  const exportH =
+    mode === "single" && single
+      ? singlePosterHeight(
+          singleMeta?.template ?? (singleCategory === "books" ? "book_ticket" : "film_ticket"),
+          single.work,
+          singleMeta ?? {},
+          serial,
+        )
+      : 1660;
+
+  // Auto-switch template when entering/exiting annual mode so the preview
+  // never renders a monthly template under annual mode (or vice versa).
+  useEffect(() => {
+    const isAnnualTemplate =
+      design.template === "annual_review" ||
+      design.template === "reading_year" ||
+      design.template === "watching_year";
+    if (mode === "annual" && !isAnnualTemplate) {
+      setDesign({ template: "annual_review", layout: "a" });
+    } else if (mode === "monthly" && isAnnualTemplate) {
+      setDesign({ template: "edition", layout: "a" });
+    }
+  }, [mode, design.template, setDesign]);
 
   useEffect(() => {
     void useJournalStore.persist.rehydrate();
@@ -41,11 +83,18 @@ export function Workbench() {
     if (!exportRef.current || exporting) return;
     setExporting(true);
     try {
-      await exportPosterPng(
-        exportRef.current,
-        `MONTHLY-JOURNAL-${period.fileSlug}.png`,
+      const filename =
+        mode === "annual"
+          ? `ANNUAL-${useJournalStore.getState().annualYear}.png`
+          : mode === "single"
+            ? `TICKET-${(single?.work.title || "poster").replace(/\s+/g, "-")}.png`
+            : `MONTHLY-JOURNAL-${period.fileSlug}.png`;
+      await exportPosterPng(exportRef.current, filename);
+      setToast(
+        mode === "single" && singleMeta?.ticketOnly
+          ? "票根已导出 · 透明背景 PNG"
+          : "高清海报已导出 1242 × 1660 px",
       );
-      setToast("高清海报已导出 1242 × 1660 px");
     } catch (error) {
       console.error(error);
       setToast("导出失败，请稍后再试");
@@ -62,7 +111,7 @@ export function Workbench() {
   function handleReset() {
     if (!window.confirm("恢复示例内容并重置海报样式？当前编辑会被替换。")) return;
     resetDoc();
-    setDesign({ template: "edition", palette: "ivory", layout: "a" });
+    setDesign({ template: "edition", palette: "mist-forest", layout: "a" });
     setToast("已恢复示例模板");
   }
 
@@ -90,10 +139,16 @@ export function Workbench() {
 
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:grid lg:grid-cols-[minmax(360px,400px)_minmax(0,1fr)] lg:overflow-hidden">
         <section className="order-2 border-t border-[#DDD7CB] lg:order-1 lg:min-h-0 lg:border-t-0 lg:border-r">
-          <EditorPanel />
+          {mode === "annual" ? (
+            <AnnualEditor />
+          ) : mode === "single" ? (
+            <SingleEditor />
+          ) : (
+            <EditorPanel />
+          )}
         </section>
         <section className="order-1 h-[58vh] min-h-[380px] shrink-0 lg:order-2 lg:h-auto lg:min-h-0">
-          <PreviewStage />
+          {mode === "single" ? <SingleStage /> : <PreviewStage />}
         </section>
       </main>
 
@@ -104,16 +159,34 @@ export function Workbench() {
           position: "fixed",
           top: 0,
           left: 0,
-          width: 1242,
-          height: 1660,
+          width: ticketOnlyMode ? 780 : 1242,
+          height: ticketOnlyMode ? "auto" : exportH,
           overflow: "hidden",
           opacity: 0,
           pointerEvents: "none",
           zIndex: -1,
         }}
       >
-        <div ref={exportRef} style={{ width: 1242, height: 1660 }}>
-          <Poster doc={doc} design={design} palette={palette} period={period} />
+        <div
+          ref={exportRef}
+          style={{ width: ticketOnlyMode ? 780 : 1242, height: ticketOnlyMode ? "auto" : exportH }}
+          className="theme-no-fade"
+        >
+          {mode === "single" && single ? (
+            <SinglePoster
+              template={
+                singleMeta?.template ??
+                (singleCategory === "books" ? "book_ticket" : "film_ticket")
+              }
+              work={single.work}
+              meta={singleMeta ?? {}}
+              palette={singlePalette}
+              serial={serial}
+              ticketOnly={ticketOnlyMode}
+            />
+          ) : (
+            <Poster doc={doc} design={design} palette={palette} period={period} />
+          )}
         </div>
       </div>
 

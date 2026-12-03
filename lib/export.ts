@@ -20,8 +20,9 @@ export async function exportPosterPng(node: HTMLElement, filename: string) {
 
   const dataUrl = await Promise.race([
     toPng(node, {
-      width: 1242,
-      height: 1660,
+      // 票根模板评论过长时画布会自动加高，以节点实际尺寸导出
+      width: node.offsetWidth || 1242,
+      height: node.offsetHeight || 1660,
       pixelRatio: 1,
       cacheBust: true,
       // The cover CDN rejects requests that carry a Referer header.

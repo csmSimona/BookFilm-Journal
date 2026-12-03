@@ -133,8 +133,8 @@ export function Cover({
       style={{
         position: "relative",
         overflow: "hidden",
-        background: p.surface,
-        border: `1px solid ${p.line}`,
+        background: p.coverBackground,
+        border: `1px solid ${p.divider}`,
         borderRadius: rounded ? 999 : 0,
         ...style,
       }}
@@ -165,7 +165,7 @@ export function Cover({
             alignItems: "center",
             justifyContent: "center",
             gap: 10,
-            background: p.surface,
+            background: p.coverBackground,
           }}
         >
           <div
@@ -196,6 +196,11 @@ export function Cover({
 /**
  * Pick a grid that fits every work into the available area while keeping
  * covers close to a portrait ratio. Returns the column count and row height.
+ *
+ * Handles edge cases gracefully:
+ * - If count > columns × maxRows, silently caps count so no negative heights occur.
+ * - Minimum rowHeight is 50px (otherwise the column count search skips).
+ * - cellWidth floor is 100px so covers never become unreadably small.
  */
 export function fitCoverGrid({
   count,
@@ -207,6 +212,7 @@ export function fitCoverGrid({
   maxColumns = 6,
   maxRows = 8,
   maxRowHeight = 440,
+  minRowHeight = 60,
 }: {
   count: number;
   width: number;
@@ -217,21 +223,31 @@ export function fitCoverGrid({
   maxColumns?: number;
   maxRows?: number;
   maxRowHeight?: number;
-}): { columns: number; rows: number; rowHeight: number; cellWidth: number } {
+  minRowHeight?: number;
+}): { columns: number; rows: number; rowHeight: number; cellWidth: number; fitCount: number } {
+  if (count <= 0) return { columns: 1, rows: 1, rowHeight: 0, cellWidth: 0, fitCount: 0 };
+
+  // Silently cap count so the optimizer never picks a column that produces
+  // more rows than maxRows. This also keeps fitCoverGrid from returning
+  // negative rowHeight when there are more works than the grid can hold.
+  const fitCount = Math.min(count, maxColumns * maxRows);
+
   let bestColumns = 1;
   let bestScore = -Infinity;
+  let foundAny = false;
 
-  for (let columns = 1; columns <= Math.min(count, maxColumns); columns++) {
-    const rows = Math.ceil(count / columns);
+  for (let columns = 1; columns <= Math.min(fitCount, maxColumns); columns++) {
+    const rows = Math.ceil(fitCount / columns);
     if (rows > maxRows) continue;
     const cellW = (width - (columns - 1) * gapX) / columns;
     const rowHeight = Math.min(maxRowHeight, (height - (rows - 1) * gapY) / rows);
     const coverH = rowHeight - captionH;
-    if (coverH < 50) continue;
+    if (coverH < minRowHeight - captionH) continue;
+    foundAny = true;
     // The rendered cover keeps a portrait ratio, so its real width is capped
     // by the row height. Maximise that width, minus a penalty for empty cells.
     const coverW = Math.min(cellW, coverH * 0.72);
-    const unused = columns * rows - count;
+    const unused = columns * rows - fitCount;
     const score = coverW - unused * 10 + columns * 0.5;
     if (score > bestScore) {
       bestScore = score;
@@ -239,11 +255,24 @@ export function fitCoverGrid({
     }
   }
 
-  const rows = Math.ceil(count / bestColumns);
+  // Fallback: if every column layout would drop below minRowHeight (i.e.
+  // we have more works than can possibly fit), pick the widest grid that
+  // still caps rows at maxRows and tolerate the slightly smaller cover.
+  if (!foundAny) {
+    for (let columns = maxColumns; columns >= 1; columns--) {
+      const rows = Math.ceil(fitCount / columns);
+      if (rows <= maxRows) {
+        bestColumns = columns;
+        break;
+      }
+    }
+  }
+
+  const rows = Math.ceil(fitCount / bestColumns);
   const rowHeight = Math.min(maxRowHeight, (height - (rows - 1) * gapY) / rows);
   const availableW = (width - (bestColumns - 1) * gapX) / bestColumns;
-  const cellWidth = Math.min(availableW, Math.max(120, (rowHeight - captionH) * 0.72));
-  return { columns: bestColumns, rows, rowHeight, cellWidth };
+  const cellWidth = Math.min(availableW, Math.max(100, (rowHeight - captionH) * 0.72));
+  return { columns: bestColumns, rows, rowHeight, cellWidth, fitCount };
 }
 
 export function IndexLabel({
@@ -261,7 +290,7 @@ export function IndexLabel({
         fontFamily: SANS,
         fontSize: 8,
         letterSpacing: "0.18em",
-        color: dark ? "#F4F1EA" : p.soft,
+        color: dark ? p.background : p.textSecondary,
         fontWeight: 500,
       }}
     >
@@ -274,25 +303,36 @@ export function Frame({
   p,
   children,
   style,
+  width = POSTER_W,
+  height = POSTER_H,
+  noise = true,
 }: {
   p: Palette;
   children: ReactNode;
   style?: CSSProperties;
+  width?: number;
+  height?: number;
+  /** 噪点纹理；票根类模板传 false 保持纯色背景，保证打孔/撕口效果干净。 */
+  noise?: boolean;
 }) {
   return (
     <div
+      className="poster-frame theme-fade"
       style={{
-        width: POSTER_W,
-        height: POSTER_H,
-        background: p.bg,
-        color: p.ink,
+        width,
+        height,
+        background: p.background,
+        color: p.textPrimary,
         position: "relative",
         overflow: "hidden",
         boxSizing: "border-box",
+        // 预览区拖动时不选中海报内文字（导出为位图渲染，不受影响）
+        userSelect: "none",
+        WebkitUserSelect: "none",
         ...style,
       }}
     >
-      <div className="poster-noise" />
+      {noise ? <div className="poster-noise" /> : null}
       {children}
     </div>
   );

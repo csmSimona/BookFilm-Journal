@@ -206,6 +206,39 @@ export function periodSignature(mode: PeriodMode, keys: string[]): string {
   return `${mode}:${sorted.join(",")}`;
 }
 
+/** Build the 12 YYYY-MM keys for a given year, in order. */
+export function yearKeys(year: number): string[] {
+  return Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
+}
+
+/** Build a PeriodInfo describing a whole year. */
+export function buildYearPeriod(year: number): PeriodInfo {
+  return {
+    mode: "year",
+    isAggregate: true,
+    big: `${year}`,
+    en: `ANNUAL ${year}`,
+    cn: `${year}年`,
+    monthsEn: "JAN · FEB · MAR · APR · MAY · JUN · JUL · AUG · SEP · OCT · NOV · DEC",
+    monthsCn: "一月、二月、三月、四月、五月、六月、七月、八月、九月、十月、十一月、十二月",
+    volLabel: "A/R",
+    yearLabel: String(year),
+    rangeText: `${year}.01 — ${year}.12`,
+    fileSlug: String(year),
+  };
+}
+
+/** Collapse a flat work list by `title+creator` to avoid double-counting duplicates. */
+export function dedupeWorks<T extends { title: string; creator: string }>(works: T[]): T[] {
+  const seen = new Set<string>();
+  return works.filter((w) => {
+    const k = `${w.title.trim()}||${w.creator.trim()}`;
+    if (seen.has(k) || !w.title.trim()) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 /** Merge the docs inside a period into one read-only view used by the poster. */
 export function mergeDocs(
   docs: Record<string, JournalDoc>,

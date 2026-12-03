@@ -66,6 +66,17 @@
     background: #252525;
     color: #f5f3ee;
   }
+  /* Tailwind v4 preflight 不再给可点击元素设置 pointer，这里统一补上 */
+  button:not(:disabled),
+  [role="button"]:not(:disabled),
+  [role="option"]:not([data-disabled]),
+  [role="menuitem"]:not([data-disabled]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not(:disabled),
+  a[href],
+  label:has(input[type="checkbox"], input[type="radio"], input[type="color"], input[type="file"]) {
+    cursor: pointer;
+  }
 }
 
 @utility u-label {
@@ -85,6 +96,22 @@
   opacity: 0.5;
   background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPScxODAnIGhlaWdodD0nMTgwJz48ZmlsdGVyIGlkPSduJz48ZmVUdXJidWxlbmNlIHR5cGU9J2ZyYWN0YWxOb2lzZScgYmFzZUZyZXF1ZW5jeT0nMC45JyBudW1PY3RhdmVzPSczJyBzdGl0Y2hUaWxlcz0nc3RpdGNoJy8+PGZlQ29sb3JNYXRyaXggdHlwZT0nc2F0dXJhdGUnIHZhbHVlcz0nMCcvPjwvZmlsdGVyPjxyZWN0IHdpZHRoPScxODAnIGhlaWdodD0nMTgwJyBmaWx0ZXI9J3VybCgjbiknIG9wYWNpdHk9JzAuMDU1Jy8+PC9zdmc+");
   mix-blend-mode: multiply;
+}
+
+/* 主题切换轻量过渡：颜色平滑过渡，无闪烁、无重排 */
+.theme-fade,
+.theme-fade * {
+  transition:
+    background-color 260ms ease,
+    color 260ms ease,
+    border-color 260ms ease,
+    box-shadow 260ms ease;
+}
+
+/* 导出用离屏海报：强制关闭过渡，保证导出颜色与最终主题完全一致 */
+.theme-no-fade,
+.theme-no-fade * {
+  transition: none !important;
 }
 
 @utility hairline {

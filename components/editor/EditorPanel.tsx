@@ -15,6 +15,7 @@ import type { ImportedEntry } from "@/lib/laketable";
 import { CATEGORY_META, MONTH_CN, flattenWorks } from "@/lib/types";
 import type { Category, PeriodMode, Work } from "@/lib/types";
 import { WorkItem } from "./WorkItem";
+import { EditorSelect } from "./EditorSelect";
 
 const YEARS = Array.from({ length: 2030 - 2016 + 1 }, (_, i) => 2016 + i);
 const QUARTERS = [1, 2, 3, 4];
@@ -113,22 +114,14 @@ function QuarterPicker() {
   return (
     <div className="mt-4">
       <div className="u-label text-[8px]!">QUARTER — 季度范围</div>
-      <label className="relative mt-1 block">
-        <select
-          value={quarter.year}
-          onChange={(e) => setQuarter(Number(e.target.value), quarter.quarter)}
-          className="w-full appearance-none border-b border-[#DDD7CB] bg-transparent py-2 pr-5 font-serif text-[15px] tracking-[0.06em] text-[#252525] outline-none focus:border-[#252525]"
-        >
-          {YEARS.map((y) => (
-            <option key={y} value={y}>
-              {y} 年
-            </option>
-          ))}
-        </select>
-        <span className="pointer-events-none absolute right-1 top-[9px] text-[10px] text-[#B3AA9A]">
-          ⌄
-        </span>
-      </label>
+      <div className="mt-1">
+        <EditorSelect
+          value={String(quarter.year)}
+          onChange={(v) => setQuarter(Number(v), quarter.quarter)}
+          options={YEARS.map((y) => ({ value: String(y), label: `${y} 年` }))}
+          className="font-serif text-[15px] tracking-[0.06em]"
+        />
+      </div>
       <div className="mt-2 grid grid-cols-4 gap-2">
         {QUARTERS.map((q) => {
           const keys = [0, 1, 2].map((i) => monthKey(quarter.year, (q - 1) * 3 + i + 1));
@@ -177,22 +170,14 @@ function CustomPicker() {
           清空
         </button>
       </div>
-      <label className="relative mt-1 block">
-        <select
-          value={year}
-          onChange={(e) => setYear(Number(e.target.value))}
-          className="w-full appearance-none border-b border-[#DDD7CB] bg-transparent py-2 pr-5 font-serif text-[15px] tracking-[0.06em] text-[#252525] outline-none focus:border-[#252525]"
-        >
-          {YEARS.map((y) => (
-            <option key={y} value={y}>
-              {y} 年
-            </option>
-          ))}
-        </select>
-        <span className="pointer-events-none absolute right-1 top-[9px] text-[10px] text-[#B3AA9A]">
-          ⌄
-        </span>
-      </label>
+      <div className="mt-1">
+        <EditorSelect
+          value={String(year)}
+          onChange={(v) => setYear(Number(v))}
+          options={YEARS.map((y) => ({ value: String(y), label: `${y} 年` }))}
+          className="font-serif text-[15px] tracking-[0.06em]"
+        />
+      </div>
       <div className="mt-2 grid grid-cols-4 gap-1.5">
         {MONTH_CN.map((label, index) => {
           const key = monthKey(year, index + 1);
@@ -268,25 +253,19 @@ function AggregateSummary() {
       </div>
       <div className="mt-6">
         <div className="u-label text-[8px]!">FAVORITE — 本期最爱</div>
-        <label className="relative block">
-          <select
+        <div className="mt-1">
+          <EditorSelect
             value={view.favorite}
-            onChange={(e) => setPeriodFavorite(e.target.value)}
-            className="mt-1 w-full appearance-none border-b border-[#DDD7CB] bg-transparent py-2 pr-5 font-cn text-[13px] tracking-[0.06em] text-[#252525] outline-none focus:border-[#252525]"
-          >
-            <option value="">— 未选择 —</option>
-            {works
-              .filter((entry) => entry.work.title)
-              .map((entry) => (
-                <option key={entry.work.id} value={entry.work.title}>
-                  {entry.work.title}
-                </option>
-              ))}
-          </select>
-          <span className="pointer-events-none absolute right-1 top-[11px] text-[10px] text-[#B3AA9A]">
-            ⌄
-          </span>
-        </label>
+            onChange={setPeriodFavorite}
+            options={[
+              { value: "", label: "— 未选择 —" },
+              ...works
+                .filter((entry) => entry.work.title)
+                .map((entry) => ({ value: entry.work.title, label: entry.work.title })),
+            ]}
+            className="text-[13px] tracking-[0.06em]"
+          />
+        </div>
       </div>
       <p className="mt-4 text-[9.5px] leading-relaxed tracking-[0.04em] text-[#AAA295]">
         本期最爱可按当前汇总范围单独选择；下方可按月份增删改作品，主题仍按单月保存。
@@ -486,7 +465,7 @@ function ImportSection() {
     <section className="border-b border-[#E8E3D8] px-7 pb-6 pt-6">
       <div className="u-label text-[8px]!">IMPORT — 导入书影记录</div>
       <p className="mt-2 text-[10px] leading-relaxed tracking-[0.04em] text-[#AAA295]">
-        支持飞书多维表格导出的 .laketable 文件（阅读 / 观影），自动按年月归档，可一次选择多个文件。
+        支持语雀多维表格导出的 .laketable 文件（阅读 / 观影），自动按年月归档，可一次选择多个文件。
       </p>
       <button
         type="button"
@@ -558,65 +537,45 @@ export function EditorPanel() {
             <>
               <div className="u-label mt-5 text-[8px]!">MONTH — 年月</div>
               <div className="mt-2 flex gap-3">
-                <label className="relative flex-1">
-                  <select
-                    value={doc.year}
-                    onChange={(e) => setActiveMonth(Number(e.target.value), doc.month)}
-                    className="w-full appearance-none border-b border-[#DDD7CB] bg-transparent py-2 pr-5 font-serif text-[15px] tracking-[0.06em] text-[#252525] outline-none focus:border-[#252525]"
-                  >
-                    {YEARS.map((y) => (
-                      <option key={y} value={y}>
-                        {y} 年
-                      </option>
-                    ))}
-                  </select>
-                  <span className="pointer-events-none absolute right-1 top-[9px] text-[10px] text-[#B3AA9A]">
-                    ⌄
-                  </span>
-                </label>
-                <label className="relative flex-1">
-                  <select
-                    value={doc.month}
-                    onChange={(e) => setActiveMonth(doc.year, Number(e.target.value))}
-                    className="w-full appearance-none border-b border-[#DDD7CB] bg-transparent py-2 pr-5 font-cn text-[14px] tracking-[0.12em] text-[#252525] outline-none focus:border-[#252525]"
-                  >
-                    {MONTH_CN.map((m, i) => (
-                      <option key={m} value={i + 1}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="pointer-events-none absolute right-1 top-[9px] text-[10px] text-[#B3AA9A]">
-                    ⌄
-                  </span>
-                </label>
+                <div className="flex-1">
+                  <EditorSelect
+                    value={String(doc.year)}
+                    onChange={(v) => setActiveMonth(Number(v), doc.month)}
+                    options={YEARS.map((y) => ({ value: String(y), label: `${y} 年` }))}
+                    className="font-serif text-[15px] tracking-[0.06em]"
+                  />
+                </div>
+                <div className="flex-1">
+                  <EditorSelect
+                    value={String(doc.month)}
+                    onChange={(v) => setActiveMonth(doc.year, Number(v))}
+                    options={MONTH_CN.map((m, i) => ({ value: String(i + 1), label: m }))}
+                    className="text-[14px] tracking-[0.12em]"
+                  />
+                </div>
               </div>
 
               {archive.length > 0 ? (
                 <div className="mt-4">
                   <div className="u-label text-[8px]!">ARCHIVE — 月度归档</div>
-                  <label className="relative block">
-                    <select
+                  <div className="mt-1">
+                    <EditorSelect
                       value={activeInArchive ? activeKey : ""}
-                      onChange={(e) => {
-                        if (e.target.value) setActiveKey(e.target.value);
+                      onChange={(v) => {
+                        if (v) setActiveKey(v);
                       }}
-                      className="mt-1 w-full appearance-none border-b border-[#DDD7CB] bg-transparent py-2 pr-5 font-cn text-[12.5px] tracking-[0.06em] text-[#252525] outline-none focus:border-[#252525]"
-                    >
-                      {!activeInArchive ? (
-                        <option value="">本月暂无记录 — 跳转到已归档月份</option>
-                      ) : null}
-                      {archive.map((d) => (
-                        <option key={monthKey(d.year, d.month)} value={monthKey(d.year, d.month)}>
-                          {d.year} 年 {d.month} 月 · 书 {d.books.length} / 影 {d.films.length} / 音{" "}
-                          {d.music.length}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="pointer-events-none absolute right-1 top-[11px] text-[10px] text-[#B3AA9A]">
-                      ⌄
-                    </span>
-                  </label>
+                      options={[
+                        ...(activeInArchive
+                          ? []
+                          : [{ value: "", label: "本月暂无记录 — 跳转到已归档月份" }]),
+                        ...archive.map((d) => ({
+                          value: monthKey(d.year, d.month),
+                          label: `${d.year} 年 ${d.month} 月 · 书 ${d.books.length} / 影 ${d.films.length} / 音 ${d.music.length}`,
+                        })),
+                      ]}
+                      className="text-[12.5px] tracking-[0.06em]"
+                    />
+                  </div>
                 </div>
               ) : null}
 
@@ -647,25 +606,22 @@ export function EditorPanel() {
               <div className="flex items-end justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="u-label text-[8px]!">FAVORITE — 本期最爱</div>
-                  <label className="relative block">
-                    <select
+                  <div className="mt-1">
+                    <EditorSelect
                       value={doc.favorite}
-                      onChange={(e) => setMeta({ favorite: e.target.value })}
-                      className="mt-1 w-full appearance-none border-b border-[#DDD7CB] bg-transparent py-2 pr-5 font-cn text-[13px] tracking-[0.06em] text-[#252525] outline-none focus:border-[#252525]"
-                    >
-                      <option value="">— 未选择 —</option>
-                      {allWorks
-                        .filter((entry) => entry.work.title)
-                        .map((entry) => (
-                          <option key={entry.work.id} value={entry.work.title}>
-                            {entry.work.title}
-                          </option>
-                        ))}
-                    </select>
-                    <span className="pointer-events-none absolute right-1 top-[11px] text-[10px] text-[#B3AA9A]">
-                      ⌄
-                    </span>
-                  </label>
+                      onChange={(v) => setMeta({ favorite: v })}
+                      options={[
+                        { value: "", label: "— 未选择 —" },
+                        ...allWorks
+                          .filter((entry) => entry.work.title)
+                          .map((entry) => ({
+                            value: entry.work.title,
+                            label: entry.work.title,
+                          })),
+                      ]}
+                      className="text-[13px] tracking-[0.06em]"
+                    />
+                  </div>
                 </div>
                 <div className="shrink-0 pb-2 text-right">
                   <div className="font-serif text-[24px] leading-none text-[#252525]">

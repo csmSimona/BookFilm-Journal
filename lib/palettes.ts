@@ -1,75 +1,8 @@
-import type { Palette, PaletteId } from "./types";
-
-export const PALETTES: Record<PaletteId, Palette> = {
-  ivory: {
-    id: "ivory",
-    name: "暖白",
-    latinName: "IVORY",
-    bg: "#F4F1EA",
-    ink: "#25221D",
-    soft: "#8C8577",
-    line: "#D8D1C2",
-    accent: "#8A6544",
-    surface: "#FBFAF5",
-  },
-  sage: {
-    id: "sage",
-    name: "灰绿",
-    latinName: "SAGE",
-    bg: "#E9ECE2",
-    ink: "#252A24",
-    soft: "#7C8479",
-    line: "#C9D0C2",
-    accent: "#5C6D58",
-    surface: "#F2F4EC",
-  },
-  ink: {
-    id: "ink",
-    name: "墨夜",
-    latinName: "INK",
-    bg: "#1C1B19",
-    ink: "#F1ECE0",
-    soft: "#A39B8B",
-    line: "#3B3833",
-    accent: "#C2A67F",
-    surface: "#242220",
-  },
-  sand: {
-    id: "sand",
-    name: "暖沙",
-    latinName: "SAND",
-    bg: "#F3EDE1",
-    ink: "#2E2820",
-    soft: "#8E8270",
-    line: "#DCCEBB",
-    accent: "#A9744A",
-    surface: "#FAF6EC",
-  },
-  mist: {
-    id: "mist",
-    name: "雾蓝",
-    latinName: "MIST",
-    bg: "#E7EDF0",
-    ink: "#1F2A31",
-    soft: "#75838D",
-    line: "#C4D1D8",
-    accent: "#44677A",
-    surface: "#F1F6F8",
-  },
-  forest: {
-    id: "forest",
-    name: "森绿",
-    latinName: "FOREST",
-    bg: "#1E2521",
-    ink: "#EDE8DC",
-    soft: "#98A395",
-    line: "#38413B",
-    accent: "#B9C4A8",
-    surface: "#252D28",
-  },
-};
-
-export const PALETTE_LIST = Object.values(PALETTES);
+/**
+ * 兼容出口：主题配色统一由 lib/theme.ts 管理（8 套 PosterTheme）。
+ * PALETTES / PALETTE_LIST 现在直接从主题系统派生，旧引用无需改动。
+ */
+export { PALETTES, THEME_LIST as PALETTE_LIST, DEFAULT_THEME_ID, safePalette, withAlpha } from "./theme";
 
 export const TEMPLATE_META = {
   edition: {
@@ -119,10 +52,7 @@ export const TEMPLATE_META = {
     cn: "私人图书馆",
     code: "05",
     hint: "书架陈列 · 封面与书脊",
-    layouts: [
-      { id: "a", label: "书架陈列" },
-      { id: "b", label: "书脊索引" },
-    ],
+    layouts: [{ id: "a", label: "书架陈列" }],
   },
   monthly: {
     name: "MONTHLY EDITION",
@@ -164,24 +94,36 @@ export const TEMPLATE_META = {
       { id: "b", label: "网格拼贴" },
     ],
   },
-  personal: {
-    name: "PERSONAL NOTES",
-    cn: "私人手账",
-    code: "10",
-    hint: "纸张纹理 · 手写便签",
+
+  // —— Annual review series ——
+  annual_review: {
+    name: "ANNUAL CULTURE REVIEW",
+    cn: "年度书影音回顾",
+    code: "AR",
+    hint: "全年文化档案 · 封面墙 + 大字数据",
     layouts: [
-      { id: "a", label: "方格纸" },
-      { id: "b", label: "横线纸" },
+      { id: "a", label: "封面墙" },
+      { id: "b", label: "头条版" },
     ],
   },
-  report: {
-    name: "CULTURE REPORT",
-    cn: "文化报告",
-    code: "11",
-    hint: "大字数据 · 理性网格",
+  reading_year: {
+    name: "THE READING YEAR",
+    cn: "年度阅读报告",
+    code: "RY",
+    hint: "书籍封面墙 · 统计数据 · 关键词",
     layouts: [
-      { id: "a", label: "数据看板" },
-      { id: "b", label: "极简清单" },
+      { id: "a", label: "封面墙" },
+      { id: "b", label: "精选封面墙" },
+    ],
+  },
+  watching_year: {
+    name: "THE WATCHING YEAR",
+    cn: "年度观影报告",
+    code: "WY",
+    hint: "电影节海报墙 · 数据统计",
+    layouts: [
+      { id: "a", label: "海报墙" },
+      { id: "b", label: "精选海报墙" },
     ],
   },
 } as const;
@@ -196,5 +138,29 @@ export const TEMPLATE_GROUPS: {
   { id: "archive", name: "ARCHIVE", cn: "档案", ids: ["museum", "library"] },
   { id: "editorial", name: "EDITORIAL", cn: "编辑", ids: ["monthly", "gazette"] },
   { id: "visual", name: "VISUAL", cn: "视觉", ids: ["filmroll", "moodboard"] },
-  { id: "personal", name: "PERSONAL", cn: "私人", ids: ["personal", "report"] },
+  { id: "annual", name: "ANNUAL", cn: "年度", ids: ["annual_review", "reading_year", "watching_year"] },
+];
+
+// —— 单本作品海报模板（书籍 5 套 + 电影 5 套）——
+import type { SingleTemplateId } from "./types";
+
+type SingleTemplateMeta = {
+  id: SingleTemplateId;
+  name: string;
+  cn: string;
+  hint: string;
+};
+
+/** 全部书籍海报模板（3 套）。 */
+export const SINGLE_BOOK_TEMPLATES: SingleTemplateMeta[] = [
+  { id: "book_ticket", name: "TICKET ARCHIVE", cn: "票根收藏", hint: "邮票齿孔 · 出版档案 · 收藏票根" },
+  { id: "book_editorial", name: "EDITORIAL", cn: "独立杂志", hint: "大字书名 · 杂志式书评" },
+  { id: "book_archive", name: "ART ARCHIVE", cn: "美术馆档案", hint: "藏品装裱 · 展签说明牌" },
+];
+
+/** 全部电影海报模板（3 套）。 */
+export const SINGLE_FILM_TEMPLATES: SingleTemplateMeta[] = [
+  { id: "film_ticket", name: "CINEMA TICKET", cn: "电影票根", hint: "票根撕口 · 影院档案信息" },
+  { id: "film_editorial", name: "MOVIE EDITORIAL", cn: "电影杂志", hint: "银幕刊头 · 电影节画册" },
+  { id: "film_archive", name: "CINEMA ARCHIVE", cn: "电影档案", hint: "资料馆装裱 · 档案标签" },
 ];

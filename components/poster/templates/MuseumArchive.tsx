@@ -6,6 +6,7 @@ import {
   CN_SERIF,
   Cover,
   Frame,
+  POSTER_W,
   Rule,
   SANS,
   SERIF,
@@ -22,7 +23,7 @@ interface Props {
 }
 
 function accession(period: PeriodInfo, index: number) {
-  return `ACC. ${period.yearLabel}.${period.big}.${String(index).padStart(2, "0")}`;
+  return `NO. ${period.yearLabel}.${period.big}.${String(index).padStart(2, "0")}`;
 }
 
 function CatalogueLabel({
@@ -65,7 +66,7 @@ function CatalogueLabel({
             whiteSpace: "nowrap",
           }}
         >
-          {entry.work.title || "未命名藏品"}
+          {entry.work.title || "未命名作品"}
         </div>
         <div
           style={{
@@ -121,6 +122,21 @@ export function MuseumArchive({ doc, design, palette: p, period }: Props) {
   const rowHeight = (gridHeight - (rows - 1) * gap) / rows;
   const cellHeight = rows <= 2 ? Math.min(520, rowHeight) : rowHeight;
 
+  // 封面固定书籍比例（宽/高 = 0.72），在装裱框内居中，不随格子宽高形状变化
+  const CONTENT_W = POSTER_W - 160; // Frame 左右 padding 各 80
+  const rowH = Math.max(120, Math.round(cellHeight));
+  const cellW = (CONTENT_W - (columns - 1) * gap) / columns;
+  const cellPad = compact ? 7 : 10;
+  const boxH = rowH - labelH - cellPad * 2 - 2;
+  const boxW = cellW - cellPad * 2 - 2;
+  const COVER_RATIO = 0.72;
+  let coverH = boxH;
+  let coverW = coverH * COVER_RATIO;
+  if (coverW > boxW) {
+    coverW = boxW;
+    coverH = coverW / COVER_RATIO;
+  }
+
   return (
     <Frame p={p}>
       {/* Double catalogue frame */}
@@ -161,11 +177,11 @@ export function MuseumArchive({ doc, design, palette: p, period }: Props) {
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <span style={{ width: 7, height: 7, background: p.accent, display: "inline-block" }} />
             <span style={micro(p, { color: p.ink, fontSize: 9, letterSpacing: "0.34em" })}>
-              MUSEUM ARCHIVE
+              THE MONTHLY RECORD
             </span>
           </div>
           <span style={micro(p, { fontSize: 7.5, letterSpacing: "0.24em" })}>
-            EXHIBITION CATALOGUE
+            BOOKS · FILMS · MUSIC
           </span>
           <span style={micro(p, { color: p.ink, fontSize: 7.5, letterSpacing: "0.22em" })}>
             No. {period.volLabel} / {period.yearLabel}
@@ -186,7 +202,7 @@ export function MuseumArchive({ doc, design, palette: p, period }: Props) {
         >
           <div style={{ minWidth: 0 }}>
             <div style={micro(p, { fontSize: 7, letterSpacing: "0.3em" })}>
-              馆藏特展 · THE PERMANENT COLLECTION
+              本月记录 · MONTHLY REVIEW
             </div>
             <div
               style={{
@@ -199,7 +215,7 @@ export function MuseumArchive({ doc, design, palette: p, period }: Props) {
                 whiteSpace: "nowrap",
               }}
             >
-              <SegmentedText text={titleCn} suffix="馆藏" />
+              <SegmentedText text={titleCn} suffix="记录" />
             </div>
             <div
               style={{
@@ -214,7 +230,7 @@ export function MuseumArchive({ doc, design, palette: p, period }: Props) {
             </div>
           </div>
           <div style={{ textAlign: "right", flex: "none", paddingBottom: 4 }}>
-            <div style={micro(p, { fontSize: 7, letterSpacing: "0.22em" })}>ON VIEW</div>
+            <div style={micro(p, { fontSize: 7, letterSpacing: "0.22em" })}>THIS ISSUE</div>
             <div
               style={{
                 fontFamily: SERIF,
@@ -226,7 +242,7 @@ export function MuseumArchive({ doc, design, palette: p, period }: Props) {
             >
               {String(all.length).padStart(2, "0")}
             </div>
-            <div style={micro(p, { fontSize: 7, letterSpacing: "0.18em" })}>件藏品</div>
+            <div style={micro(p, { fontSize: 7, letterSpacing: "0.18em" })}>件作品</div>
             {doc.theme ? (
               <div
                 style={{
@@ -272,10 +288,10 @@ export function MuseumArchive({ doc, design, palette: p, period }: Props) {
                   color: p.ink,
                 }}
               >
-                展厅暂时空置
+                本期暂无记录
               </div>
               <div style={micro(p, { fontSize: 7, letterSpacing: "0.26em" })}>
-                THE GALLERY IS EMPTY — ACQUIRE YOUR FIRST WORK
+                NOTHING HERE YET — ADD YOUR FIRST WORK
               </div>
             </div>
           ) : design.layout === "b" ? (
@@ -343,7 +359,7 @@ export function MuseumArchive({ doc, design, palette: p, period }: Props) {
                                 whiteSpace: "nowrap",
                               }}
                             >
-                              {entry.work.title || "未命名藏品"}
+                              {entry.work.title || "未命名作品"}
                             </div>
                             <div
                               style={{
@@ -433,17 +449,20 @@ export function MuseumArchive({ doc, design, palette: p, period }: Props) {
                       style={{
                         flex: 1,
                         minHeight: 0,
-                        padding: compact ? 7 : 10,
+                        padding: cellPad,
                         background: p.surface,
                         border: `1px solid ${p.line}`,
                         display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        overflow: "hidden",
                       }}
                     >
                       <Cover
                         work={entry.work}
                         p={p}
                         fit={entry.category === "music" ? "contain" : "cover"}
-                        style={{ width: "100%", height: "100%", border: "none" }}
+                        style={{ width: Math.round(coverW), height: Math.round(coverH), border: "none" }}
                       />
                     </div>
                     <CatalogueLabel
@@ -484,10 +503,10 @@ export function MuseumArchive({ doc, design, palette: p, period }: Props) {
                 color: p.accent,
               }}
             >
-              {doc.favorite ? `本期重点藏品 · ${doc.favorite}` : "MONTHLY MUSEUM ARCHIVE"}
+              {doc.favorite ? `本期最爱 · ${doc.favorite}` : "A MONTHLY RECORD OF BOOKS, FILMS & MUSIC"}
             </span>
             <span style={micro(p, { fontSize: 7, letterSpacing: "0.2em" })}>
-              CURATED IN {period.yearLabel}
+              RECORDED IN {period.yearLabel}
             </span>
           </div>
         </div>

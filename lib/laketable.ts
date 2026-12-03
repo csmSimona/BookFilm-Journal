@@ -1,4 +1,5 @@
 import type { Category, Work } from "./types";
+import type { SingleWorkMeta } from "./types";
 
 /** A single record parsed out of a .laketable file, ready to be archived by month. */
 export interface ImportedEntry {
@@ -6,6 +7,8 @@ export interface ImportedEntry {
   month: number;
   category: Category;
   work: Omit<Work, "id">;
+  /** 单本海报补充信息（制片国家 / 类型 / 观影日期等），导入时写入 singleMetas。 */
+  meta?: Partial<SingleWorkMeta>;
 }
 
 export interface LakeParseResult {
@@ -19,6 +22,8 @@ interface LakeColumn {
   id: string;
   name: string;
   type: string;
+  /** 选择类列的选项定义：单元格存选项 id，文本在此。 */
+  options?: { id?: string; value?: string; text?: string }[];
 }
 
 const FIELD_MAP = {
@@ -69,8 +74,9 @@ export function parseLaketable(text: string): LakeParseResult {
       };
 
       const title = String(get(fields.title) ?? "").trim();
-      const dateText = get(fields.date)?.text as string | undefined;
-      const match = dateText?.match(/^(\d{4})-(\d{1,2})/);
+      const dateVal = get(fields.date);
+      const dateText = dateVal?.text as string | undefined;
+      const match = dateText?.match(/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?/);
       if (!title || !match) {
         skipped++;
         continue;
@@ -80,6 +86,41 @@ export function parseLaketable(text: string): LakeParseResult {
         skipped++;
         continue;
       }
+
+      /** 列值统一转文本：字符串 / { text } / 数组首项均兼容。 */
+      const toText = (v: any): string => {
+        if (v === undefined || v === null) return "";
+        if (typeof v === "string") return v.trim();
+        if (Array.isArray(v)) return toText(v[0]);
+        if (typeof v === "object" && typeof v.text === "string") return v.text.trim();
+        return String(v).trim();
+      };
+      /** 按关键词模糊匹配列名取值（如「制片国家/地区」「类型」）。
+       *  multiSelect / select 列的单元格存的是选项 id，需从列定义的 options 映射回文本。 */
+      const getByKeyword = (...keywords: string[]): any => {
+        const col = columns.find((c) => keywords.some((k) => c.name.includes(k)));
+        if (!col) return undefined;
+        const raw = data?.[col.id]?.value;
+        const options: { id?: string; value?: string; text?: string }[] = col.options ?? [];
+        const byId = new Map(options.map((o) => [o.id, o.value ?? o.text ?? ""]));
+        const toLabel = (v: any): string => {
+          if (typeof v === "string") return byId.get(v) ?? v;
+          if (v && typeof v === "object") {
+            if (typeof v.value === "string") return v.value;
+            if (typeof v.text === "string") return v.text;
+          }
+          return String(v ?? "");
+        };
+        if (col.type === "multiSelect" || col.type === "select") {
+          const list = Array.isArray(raw)
+            ? raw.map(toLabel).filter(Boolean)
+            : raw !== undefined && raw !== null && raw !== ""
+              ? [toLabel(raw)]
+              : [];
+          return list.join(" / ");
+        }
+        return raw;
+      };
 
       const coverVal = get("封面");
       const cover = Array.isArray(coverVal) ? String(coverVal[0]?.src ?? "") : "";
@@ -91,6 +132,24 @@ export function parseLaketable(text: string): LakeParseResult {
           : Math.round(parseFloat(String(ratingRaw)) * 2) / 2;
       const rating =
         parsed !== undefined && Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+
+      // 单本海报补充信息：观影日期（MM.DD）、制片国家/地区、类型；书籍读完日期（MM.DD）
+      let meta: Partial<SingleWorkMeta> | undefined;
+      if (kind === "films") {
+        const watchDate = match[3]
+          ? `${String(month).padStart(2, "0")}.${String(Number(match[3])).padStart(2, "0")}`
+          : String(month).padStart(2, "0");
+        const country = toText(getByKeyword("国家", "地区"));
+        const genre = toText(getByKeyword("类型"));
+        meta = {
+          watchDate,
+          ...(country ? { country } : {}),
+          ...(genre ? { genre } : {}),
+        };
+      } else if (match[3]) {
+        // 书籍：读完日期仅展示月.日（如 11.20）
+        meta = { readEnd: `${String(month).padStart(2, "0")}.${String(Number(match[3])).padStart(2, "0")}` };
+      }
 
       entries.push({
         year: Number(match[1]),
@@ -104,6 +163,7 @@ export function parseLaketable(text: string): LakeParseResult {
           note: String(get(fields.note) ?? "").trim(),
           cover,
         },
+        meta,
       });
     } catch {
       skipped++;

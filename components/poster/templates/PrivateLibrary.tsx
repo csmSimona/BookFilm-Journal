@@ -7,7 +7,6 @@ import {
   Cover,
   Frame,
   Rule,
-  SANS,
   SERIF,
   SegmentedText,
   micro,
@@ -104,7 +103,7 @@ function ShelfItem({
   );
 }
 
-export function PrivateLibrary({ doc, design, palette: p, period }: Props) {
+export function PrivateLibrary({ doc, palette: p, period }: Props) {
   const all = flattenWorks(doc);
   const counts = {
     books: doc.books.length,
@@ -122,9 +121,6 @@ export function PrivateLibrary({ doc, design, palette: p, period }: Props) {
     .filter((section) => section.items.length > 0);
 
   const shelfHeight = sections.length ? 1210 / sections.length : 0;
-  const spineless = design.layout === "b";
-  const featured = spineless ? all.slice(0, Math.min(3, all.length)) : [];
-  const spines = spineless ? all.slice(featured.length) : [];
 
   return (
     <Frame p={p}>
@@ -227,132 +223,6 @@ export function PrivateLibrary({ doc, design, palette: p, period }: Props) {
             <div style={micro(p, { fontSize: 7, letterSpacing: "0.24em" })}>
               THE SHELVES ARE EMPTY — ADD YOUR FIRST VOLUME
             </div>
-          </div>
-        ) : spineless ? (
-          /* Spine index */
-          <div style={{ flex: 1, minHeight: 0, marginTop: 22, display: "flex", flexDirection: "column" }}>
-            <div style={{ flex: "0 0 auto", display: "flex", alignItems: "flex-start", gap: 26 }}>
-              {featured.map((entry) => (
-                <div
-                  key={entry.work.id}
-                  style={{ flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column" }}
-                >
-                  <Cover
-                    work={entry.work}
-                    p={p}
-                    fit={entry.category === "music" ? "contain" : "cover"}
-                    style={{ width: "100%", maxWidth: 300, height: 360, flex: "none" }}
-                  />
-                  <div style={{ paddingTop: 10, minWidth: 0 }}>
-                    <div style={micro(p, { fontSize: 7, letterSpacing: "0.18em" })}>
-                      {CATEGORY_META[entry.category].en}
-                    </div>
-                    <div
-                      style={{
-                        fontFamily: CN_SERIF,
-                        fontSize: 20,
-                        letterSpacing: "0.02em",
-                        lineHeight: 1.4,
-                        color: p.ink,
-                        marginTop: 7,
-                      }}
-                    >
-                      {entry.work.title || "未命名"}
-                    </div>
-                    <div style={{ ...micro(p, { fontSize: 7.5 }), marginTop: 5 }}>
-                      {entry.work.creator || "—"}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {spines.length > 0 ? (
-              <div style={{ flex: 1, minHeight: 0, marginTop: 30, display: "flex", flexDirection: "column" }}>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
-                  <span style={micro(p, { color: p.ink, fontSize: 8, letterSpacing: "0.24em" })}>
-                    SPINE INDEX
-                  </span>
-                  <span style={micro(p, { fontSize: 6.5, letterSpacing: "0.16em" })}>
-                    {String(spines.length).padStart(2, "0")} VOLUMES
-                  </span>
-                </div>
-                <div
-                  style={{
-                    height: 560,
-                    flex: "none",
-                    display: "flex",
-                    alignItems: "flex-end",
-                    gap: 8,
-                    paddingTop: 12,
-                  }}
-                >
-                  {spines.map((entry, i) => {
-                    const maxH = 500;
-                    const h = Math.round(maxH * (0.62 + ((i * 37) % 34) / 100));
-                    const width = Math.max(44, Math.min(110, Math.floor(1000 / spines.length) - 8));
-                    const tint = i % 3 === 0 ? `${p.accent}30` : i % 3 === 1 ? p.surface : `${p.ink}18`;
-                    return (
-                      <div
-                        key={entry.work.id}
-                        style={{
-                          width,
-                          height: h,
-                          flex: "none",
-                          background: tint,
-                          border: `1px solid ${p.line}`,
-                          borderTop: `5px solid ${p.accent}`,
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          padding: "10px 0 8px",
-                          boxSizing: "border-box",
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontFamily: SANS,
-                            fontSize: 6,
-                            letterSpacing: "0.06em",
-                            color: p.soft,
-                          }}
-                        >
-                          {String(i + 1).padStart(2, "0")}
-                        </span>
-                        <span
-                          style={{
-                            writingMode: "vertical-rl",
-                            fontFamily: CN_SERIF,
-                            fontSize: 11,
-                            letterSpacing: "0.12em",
-                            color: p.ink,
-                            maxHeight: h - 52,
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {entry.work.title || "未命名"}
-                        </span>
-                        <span
-                          style={{
-                            fontFamily: SANS,
-                            fontSize: 5.5,
-                            letterSpacing: "0.04em",
-                            color: p.soft,
-                          }}
-                        >
-                          {CATEGORY_META[entry.category].en.slice(0, 3)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-                <ShelfBoard p={p} />
-                <div style={{ flex: 1 }} />
-              </div>
-            ) : null}
           </div>
         ) : (
           /* Shelves */
