@@ -12,7 +12,7 @@ import {
 } from "@/store/useJournalStore";
 import { Poster } from "@/components/poster/Poster";
 import { SinglePoster } from "@/components/poster/single/SinglePoster";
-import { singlePosterHeight } from "@/components/poster/single/shared";
+import { singlePosterHeight, ticketBodyWidth } from "@/components/poster/single/shared";
 import { exportPosterPng } from "@/lib/export";
 import { EditorPanel } from "@/components/editor/EditorPanel";
 import { AnnualEditor } from "@/components/editor/AnnualEditor";
@@ -42,16 +42,22 @@ export function Workbench() {
   // 票根模板评论过长时画布自动加高，导出节点尺寸与预览保持一致
   const singleMeta = single ? singleMetas[single.work.id] : undefined;
   const serial = useWorkSerial(single?.work.id);
-  // 仅票根模式：导出节点只含票根本体（宽 780、高随内容），PNG 透明背景
+  // 仅票根导出透明 PNG；横向完整海报与仅票根模式都按实际内容宽度导出
   const ticketOnlyMode = mode === "single" && Boolean(singleMeta?.ticketOnly);
+  const activeSingleTemplate =
+    singleMeta?.template ?? (singleCategory === "books" ? "book_ticket" : "film_ticket");
+  const horizontalPoster =
+    mode === "single" &&
+    (activeSingleTemplate === "book_ticket" || activeSingleTemplate === "film_ticket") &&
+    singleMeta?.ticketVariant === "horizontal";
+  const exportW = horizontalPoster
+    ? "fit-content"
+    : ticketOnlyMode
+      ? ticketBodyWidth(singleMeta ?? {})
+      : 1242;
   const exportH =
     mode === "single" && single
-      ? singlePosterHeight(
-          singleMeta?.template ?? (singleCategory === "books" ? "book_ticket" : "film_ticket"),
-          single.work,
-          singleMeta ?? {},
-          serial,
-        )
+      ? singlePosterHeight(activeSingleTemplate, single.work, singleMeta ?? {}, serial)
       : 1660;
 
   // Auto-switch template when entering/exiting annual mode so the preview
@@ -82,6 +88,7 @@ export function Workbench() {
   async function handleExport() {
     if (!exportRef.current || exporting) return;
     setExporting(true);
+    const exportWidth = exportRef.current.offsetWidth;
     try {
       const filename =
         mode === "annual"
@@ -93,7 +100,7 @@ export function Workbench() {
       setToast(
         mode === "single" && singleMeta?.ticketOnly
           ? "票根已导出 · 透明背景 PNG"
-          : "高清海报已导出 1242 × 1660 px",
+          : `高清海报已导出 ${exportWidth} × ${exportH} px`,
       );
     } catch (error) {
       console.error(error);
@@ -159,7 +166,7 @@ export function Workbench() {
           position: "fixed",
           top: 0,
           left: 0,
-          width: ticketOnlyMode ? 780 : 1242,
+          width: exportW,
           height: ticketOnlyMode ? "auto" : exportH,
           overflow: "hidden",
           opacity: 0,
@@ -169,15 +176,12 @@ export function Workbench() {
       >
         <div
           ref={exportRef}
-          style={{ width: ticketOnlyMode ? 780 : 1242, height: ticketOnlyMode ? "auto" : exportH }}
+          style={{ width: exportW, height: ticketOnlyMode ? "auto" : exportH }}
           className="theme-no-fade"
         >
           {mode === "single" && single ? (
             <SinglePoster
-              template={
-                singleMeta?.template ??
-                (singleCategory === "books" ? "book_ticket" : "film_ticket")
-              }
+              template={activeSingleTemplate}
               work={single.work}
               meta={singleMeta ?? {}}
               palette={singlePalette}

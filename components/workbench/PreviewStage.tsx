@@ -36,7 +36,12 @@ export function PreviewStage() {
   const { stageRef, scale, offset, dragging, zoomBy, fit, actualSize, dragHandlers } =
     useStagePanZoom(1242, 1660);
 
-  const layoutOptions = TEMPLATE_META[design.template].layouts;
+  const totalWorks = doc.books.length + doc.films.length + doc.music.length;
+  const layoutOptions = TEMPLATE_META[design.template].layouts.filter((option) => {
+    if (design.template !== "puzzle" || option.id === "puzzle-auto") return true;
+    const [rows, cols] = option.id.split("x").map(Number);
+    return rows * cols === totalWorks;
+  });
   // 当前生效主题（预设或自定义；自定义配色不在预设 THEMES 中，由调色板反向构造）
   const activeTheme = THEMES[palette.id] ?? themeFromPalette(palette);
 

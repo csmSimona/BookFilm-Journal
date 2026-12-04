@@ -447,23 +447,58 @@ export function MuseumArchive({ doc, design, palette: p, period }: Props) {
                   >
                     <div
                       style={{
+                        position: "relative",
                         flex: 1,
                         minHeight: 0,
-                        padding: cellPad,
                         background: p.surface,
                         border: `1px solid ${p.line}`,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
                         overflow: "hidden",
                       }}
                     >
-                      <Cover
-                        work={entry.work}
-                        p={p}
-                        fit={entry.category === "music" ? "contain" : "cover"}
-                        style={{ width: Math.round(coverW), height: Math.round(coverH), border: "none" }}
-                      />
+                      {/* 封面本身的放大模糊背景，填充竖版封面两侧的留白 */}
+                      {entry.work.cover ? (
+                        <>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={entry.work.cover}
+                            alt=""
+                            aria-hidden
+                            draggable={false}
+                            referrerPolicy="no-referrer"
+                            style={{
+                              position: "absolute",
+                              inset: 0,
+                              width: "100%",
+                              height: "100%",
+                              objectFit: "cover",
+                              filter: "blur(18px)",
+                              transform: "scale(1.25)",
+                              opacity: 0.9,
+                            }}
+                          />
+                          {/* 薄纱让背景柔和、清晰封面更突出，不改变封面本身颜色 */}
+                          <div style={{ position: "absolute", inset: 0, background: p.surface, opacity: 0.3 }} />
+                        </>
+                      ) : null}
+                      <div
+                        style={{
+                          position: "relative",
+                          width: "100%",
+                          height: "100%",
+                          boxSizing: "border-box",
+                          padding: cellPad,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Cover
+                          work={entry.work}
+                          p={p}
+                          fit={entry.category === "music" ? "contain" : "cover"}
+                          style={{ width: Math.round(coverW), height: Math.round(coverH), border: "none" }}
+                        />
+                      </div>
                     </div>
                     <CatalogueLabel
                       entry={entry}

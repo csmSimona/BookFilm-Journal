@@ -11,6 +11,7 @@ import { PrivateLibrary } from "./templates/PrivateLibrary";
 import { ReadingYear } from "./templates/ReadingYear";
 import { TheCollection } from "./templates/TheCollection";
 import { WatchingYear } from "./templates/WatchingYear";
+import { PuzzleMonth } from "./templates/PuzzleMonth";
 
 export function Poster({
   doc,
@@ -38,6 +39,8 @@ export function Poster({
       return <FilmDiary {...props} />;
     case "moodboard":
       return <Moodboard {...props} />;
+    case "puzzle":
+      return <PuzzleMonth {...props} />;
     case "collection":
       return <TheCollection {...props} />;
     case "notes":

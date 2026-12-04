@@ -1,7 +1,7 @@
 "use client";
 
 import type { SingleTemplateId } from "@/lib/types";
-import { TICKET_W } from "./shared";
+import { ticketBodyWidth } from "./shared";
 import type { SinglePosterProps } from "./shared";
 import { BookTicketBody } from "./BookTicket";
 import { FilmTicketBody } from "./FilmTicket";
@@ -19,8 +19,9 @@ export function TicketOnlyPoster({
   serial,
 }: SinglePosterProps & { template: SingleTemplateId }) {
   const bodyProps = { work, meta, palette, serial };
+  const horizontal = meta.ticketVariant === "horizontal";
   return (
-    <div style={{ width: TICKET_W, position: "relative" }}>
+    <div style={{ width: horizontal ? "fit-content" : ticketBodyWidth(meta), position: "relative" }}>
       {template === "film_ticket" ? (
         <FilmTicketBody {...bodyProps} transparent />
       ) : (

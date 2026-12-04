@@ -1,8 +1,9 @@
 "use client";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CN_SANS,
   DashedRule,
+  PunchColumn,
   PunchRow,
   ReviewText,
   SERIF,
@@ -10,9 +11,12 @@ import {
   SingleImage,
   SinglePosterProps,
   StarRating,
+  TICKET_H_COVER_W,
+  TICKET_H_SIDE_PUNCHES,
   TearNotch,
   buildTicketMaskImage,
   singlePosterHeight,
+  ticketBodyWidth,
   ticketMaskStyle,
   ticketStageColor,
 } from "./shared";
@@ -57,17 +61,20 @@ export function FilmTicketBody({
     ([, value]) => value !== undefined && String(value).trim() !== "",
   );
 
+  const split = meta.ticketVariant === "split";
+  const horizontal = meta.ticketVariant === "horizontal";
+
   // 透明模式：测量票身高度与撕票线位置，动态生成打孔 mask
   const bodyRef = useRef<HTMLDivElement>(null);
   const tearRef = useRef<HTMLDivElement>(null);
-  const [metrics, setMetrics] = useState({ height: 0, tearY: 0 });
+  const [metrics, setMetrics] = useState({ width: 0, height: 0, tearY: 0, tearX: 0 });
   useLayoutEffect(() => {
     if (!transparent) return;
     const body = bodyRef.current;
     const tear = tearRef.current;
     if (!body || !tear) return;
     const update = () => {
-      setMetrics({ height: body.offsetHeight, tearY: tear.offsetTop });
+      setMetrics({ width: body.offsetWidth, height: body.offsetHeight, tearY: tear.offsetTop, tearX: tear.offsetLeft });
     };
     update();
     const ro = new ResizeObserver(update);
@@ -76,90 +83,195 @@ export function FilmTicketBody({
   }, [transparent]);
   const maskStyle = transparent
     ? ticketMaskStyle(
-        metrics.height > 0
-          ? buildTicketMaskImage(TICKET_W, metrics.height, metrics.tearY)
+        metrics.width > 0 && metrics.height > 0
+          ? buildTicketMaskImage(
+              metrics.width,
+              metrics.height,
+              metrics.tearY,
+              horizontal ? TICKET_H_SIDE_PUNCHES : 15,
+              13,
+              20,
+              horizontal ? metrics.tearX : undefined,
+            )
           : undefined,
       )
     : {};
 
+  // 横向排版：海报高度 = 票身高度（由右半信息区决定），宽度 = 高度 × 海报原始比例
+  const infoRef = useRef<HTMLDivElement>(null);
+  const [infoH, setInfoH] = useState(0);
+  const [coverRatio, setCoverRatio] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!horizontal) return;
+    const info = infoRef.current;
+    if (!info) return;
+    const update = () => setInfoH(info.offsetHeight);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(info);
+    return () => ro.disconnect();
+  }, [horizontal]);
+  useEffect(() => {
+    if (!horizontal || !work.cover) return;
+    let cancelled = false;
+    const im = new Image();
+    im.onload = () => {
+      if (!cancelled && im.naturalHeight > 0) setCoverRatio(im.naturalWidth / im.naturalHeight);
+    };
+    im.src = work.cover;
+    return () => {
+      cancelled = true;
+    };
+  }, [horizontal, work.cover]);
+  const hCoverW = infoH > 0 && coverRatio ? Math.round(infoH * coverRatio) : TICKET_H_COVER_W;
+
   const stage = transparent ? undefined : ticketStageColor(p);
+
+  // 片名 + 上映年份：经典排版位于撕票线上方，上下分栏排版位于下半信息区
+  const titleNode = (
+    <div
+      style={{
+        fontFamily: CN_SANS,
+        fontWeight: 700,
+        fontSize: 58,
+        lineHeight: 1.25,
+        color: p.textPrimary,
+        marginTop: horizontal ? 0 : 36,
+        letterSpacing: "0.01em",
+        wordBreak: "break-all",
+        display: "-webkit-box",
+        WebkitLineClamp: 2,
+        WebkitBoxOrient: "vertical",
+        overflow: "hidden",
+        flex: "none",
+      }}
+    >
+      {work.title || "未命名"}
+      {work.year ? (
+        <span style={{ fontWeight: 500, fontSize: 38, marginLeft: 14 }}>({work.year})</span>
+      ) : null}
+    </div>
+  );
 
   return (
     <div
       ref={bodyRef}
       style={{
         position: "relative",
-        width: "100%",
+        width: horizontal ? "fit-content" : "100%",
         background: p.surface,
         borderRadius: 6,
-        padding: `48px ${PAD_X}px 44px`,
+        padding: horizontal ? 0 : split ? "0 0 44px" : `48px ${PAD_X}px 44px`,
         boxSizing: "border-box",
         display: "flex",
-        flexDirection: "column",
+        flexDirection: horizontal ? "row" : "column",
+        alignItems: horizontal ? "stretch" : undefined,
         ...maskStyle,
       }}
     >
-      {/* 上下邮票齿孔（半圆打穿票边）；透明模式不渲染色片，由 mask 挖出真透明孔 */}
+      {/* 外圈齿孔：横向排版位于左右两侧；其余位于上下两边。透明模式统一由 mask 打孔 */}
       {!transparent && stage ? (
-        <>
-          <PunchRow p={p} count={15} hole={26} holeColor={stage} style={{ top: -13 }} />
-          <PunchRow p={p} count={15} hole={26} holeColor={stage} style={{ bottom: -13 }} />
-        </>
+        horizontal ? (
+          <>
+            <PunchColumn p={p} count={TICKET_H_SIDE_PUNCHES} hole={26} holeColor={stage} style={{ left: -13 }} />
+            <PunchColumn p={p} count={TICKET_H_SIDE_PUNCHES} hole={26} holeColor={stage} style={{ right: -13 }} />
+          </>
+        ) : (
+          <>
+            <PunchRow p={p} count={15} hole={26} holeColor={stage} style={{ top: -13 }} />
+            <PunchRow p={p} count={15} hole={26} holeColor={stage} style={{ bottom: -13 }} />
+          </>
+        )
       ) : null}
 
-      {/* 海报：完整展示不裁切，宽度按原始海报比例自适应，居中 */}
-      <div
-        style={{
-          flex: "0 1 auto",
-          minHeight: 200,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <SingleImage
-          work={work}
-          p={p}
-          fit="contain"
-          label="MOVIE POSTER"
-          style={{ width: POSTER_W, border: "none" }}
-        />
-      </div>
+      {/* 海报：横向排版高度与票身一致、宽度按原始比例动态变化；上下分栏铺满票身宽度；经典排版居中 */}
+      {horizontal ? (
+        <div style={{ width: hCoverW, flex: "none" }}>
+          <SingleImage
+            work={work}
+            p={p}
+            fit="contain"
+            label="MOVIE POSTER"
+            style={{ width: hCoverW, height: infoH > 0 ? infoH : undefined, border: "none" }}
+          />
+        </div>
+      ) : split ? (
+        <div style={{ flex: "none", overflow: "hidden" }}>
+          <SingleImage
+            work={work}
+            p={p}
+            fit="contain"
+            label="MOVIE POSTER"
+            style={{ width: "100%", border: "none" }}
+          />
+        </div>
+      ) : (
+        <div
+          style={{
+            flex: "0 1 auto",
+            minHeight: 200,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <SingleImage
+            work={work}
+            p={p}
+            fit="contain"
+            label="MOVIE POSTER"
+            style={{ width: POSTER_W, border: "none" }}
+          />
+        </div>
+      )}
 
-      {/* 片名 + 上映年份（粗黑体，与书籍票根书名同规格） */}
-      <div
-        style={{
-          fontFamily: CN_SANS,
-          fontWeight: 700,
-          fontSize: 58,
-          lineHeight: 1.25,
-          color: p.textPrimary,
-          marginTop: 36,
-          letterSpacing: "0.01em",
-          wordBreak: "break-all",
-          display: "-webkit-box",
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: "vertical",
-          overflow: "hidden",
-          flex: "none",
-        }}
-      >
-        {work.title || "未命名"}
-        {work.year ? (
-          <span style={{ fontWeight: 500, fontSize: 38, marginLeft: 14 }}>({work.year})</span>
-        ) : null}
-      </div>
+      {!split && !horizontal ? titleNode : null}
 
-      {/* 撕票线：虚线 + 左右两侧打孔（位于片名下方分割线两侧） */}
-      <div ref={tearRef} style={{ position: "relative", marginTop: 28, flex: "none" }}>
+      {/* 撕票线：横向排版为竖向虚线 + 票身上下打孔；其余为横向虚线 + 左右打孔 */}
+      <div
+        ref={tearRef}
+        style={
+          horizontal
+            ? { position: "relative", flex: "none", alignSelf: "stretch", display: "flex" }
+            : { position: "relative", marginTop: split ? 0 : 28, flex: "none" }
+        }
+      >
         {!transparent && stage ? (
-          <>
-            <TearNotch p={p} size={40} holeColor={stage} style={{ left: -(PAD_X + 20), top: -20 }} />
-            <TearNotch p={p} size={40} holeColor={stage} style={{ right: -(PAD_X + 20), top: -20 }} />
-          </>
+          horizontal ? (
+            <>
+              <TearNotch p={p} size={40} holeColor={stage} style={{ left: -19, top: -20 }} />
+              <TearNotch p={p} size={40} holeColor={stage} style={{ left: -19, bottom: -20 }} />
+            </>
+          ) : (
+            <>
+              <TearNotch p={p} size={40} holeColor={stage} style={{ left: split ? -20 : -(PAD_X + 20), top: -20 }} />
+              <TearNotch p={p} size={40} holeColor={stage} style={{ right: split ? -20 : -(PAD_X + 20), top: -20 }} />
+            </>
+          )
         ) : null}
-        <DashedRule p={p} />
+        <DashedRule p={p} vertical={horizontal} />
       </div>
+
+      {/* 信息区：横向排版为右半栏；上下分栏自带左右内边距；经典排版用 contents 不改变布局 */}
+      <div
+        ref={infoRef}
+        style={
+          horizontal
+            ? {
+                flex: "none",
+                width: 638,
+                boxSizing: "border-box",
+                padding: "40px 46px",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "center",
+              }
+            : split
+              ? { padding: `0 ${PAD_X}px`, display: "flex", flexDirection: "column" }
+              : { display: "contents" }
+        }
+      >
+        {split || horizontal ? titleNode : null}
 
           {/* 英文原名（对应书籍票根的著者行位置与样式） */}
           {meta.titleEn ? (
@@ -346,6 +458,7 @@ export function FilmTicketBody({
               </div>
             </div>
           ) : null}
+      </div>
     </div>
   );
 }
@@ -354,20 +467,41 @@ export function FilmTicketBody({
 export function FilmTicket(props: SinglePosterProps) {
   const posterH = singlePosterHeight("film_ticket", props.work, props.meta, props.serial);
   const stage = ticketStageColor(props.palette);
+  const bodyW = ticketBodyWidth(props.meta);
+  const horizontal = props.meta.ticketVariant === "horizontal";
   return (
-    <SingleFrame p={props.palette} height={posterH} noise={false} style={{ background: stage }}>
-      {/* 定位容器：票根在其中垂直居中 */}
+    <SingleFrame
+      p={props.palette}
+      height={posterH}
+      noise={false}
+      style={{ background: stage, width: horizontal ? "fit-content" : 1242, minWidth: horizontal ? 1242 : undefined }}
+    >
+      {/* 定位容器：横向票根按内容宽度居中，其余票根垂直居中 */}
       <div
-        style={{
-          position: "absolute",
-          left: (1242 - TICKET_W) / 2,
-          width: TICKET_W,
-          top: TICKET_MARGIN,
-          bottom: TICKET_MARGIN,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-        }}
+        style={
+          horizontal
+            ? {
+                // 正常流让票身与左右留白撑开画布；不足 1242 时保持 4:3 基准宽度
+                width: "fit-content",
+                minWidth: 1242,
+                minHeight: "100%",
+                boxSizing: "border-box",
+                padding: TICKET_MARGIN,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }
+            : {
+                position: "absolute",
+                left: (1242 - bodyW) / 2,
+                width: bodyW,
+                top: TICKET_MARGIN,
+                bottom: TICKET_MARGIN,
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "center",
+              }
+        }
       >
         <FilmTicketBody {...props} />
       </div>

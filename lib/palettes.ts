@@ -94,6 +94,20 @@ export const TEMPLATE_META = {
       { id: "b", label: "网格拼贴" },
     ],
   },
+  puzzle: {
+    name: "PUZZLE MONTH",
+    cn: "实体拼图版",
+    code: "10",
+    hint: "真实拼图接口 · 每一片是一张作品封面",
+    layouts: [
+      { id: "puzzle-auto", label: "自动布局" },
+      { id: "3x3", label: "3 × 3" },
+      { id: "3x4", label: "3 × 4" },
+      { id: "4x4", label: "4 × 4" },
+      { id: "4x5", label: "4 × 5" },
+      { id: "5x5", label: "5 × 5" },
+    ],
+  },
 
   // —— Annual review series ——
   annual_review: {
@@ -137,7 +151,7 @@ export const TEMPLATE_GROUPS: {
   { id: "classic", name: "CLASSIC", cn: "经典", ids: ["edition", "collection", "notes"] },
   { id: "archive", name: "ARCHIVE", cn: "档案", ids: ["museum", "library"] },
   { id: "editorial", name: "EDITORIAL", cn: "编辑", ids: ["monthly", "gazette"] },
-  { id: "visual", name: "VISUAL", cn: "视觉", ids: ["filmroll", "moodboard"] },
+  { id: "visual", name: "VISUAL", cn: "视觉", ids: ["filmroll", "moodboard", "puzzle"] },
   { id: "annual", name: "ANNUAL", cn: "年度", ids: ["annual_review", "reading_year", "watching_year"] },
 ];
 

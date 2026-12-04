@@ -28,6 +28,7 @@ export type TemplateId =
   | "gazette"
   | "filmroll"
   | "moodboard"
+  | "puzzle"
   | "edition"
   | "collection"
   | "notes"
@@ -107,10 +108,12 @@ export interface SingleWorkMeta {
   palette?: PaletteId;
   /** 仅票根模式：预览与导出只保留票根本体（无衬纸画布），打孔位置透明。 */
   ticketOnly?: boolean;
+  /** 票根排版：classic 经典（封面居中+标题在上）；split 上下分栏（封面铺满上半，打孔横线分隔，信息全在下半）；horizontal 横向（左半封面、竖向撕票线、右半信息）。 */
+  ticketVariant?: "classic" | "split" | "horizontal";
 }
 /** 与 PaletteId 同义的语义别名：主题系统统一使用该类型名。 */
 export type ThemeId = PaletteId;
-export type LayoutId = "a" | "b" | "c" | "d";
+export type LayoutId = "a" | "b" | "c" | "d" | "puzzle-auto" | "3x3" | "3x4" | "4x4" | "4x5" | "5x5";
 
 export interface Work {
   id: string;

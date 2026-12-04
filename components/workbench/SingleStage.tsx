@@ -11,7 +11,7 @@ import { THEMES, MAIN_THEMES, CLASSIC_THEMES, themeFromPalette } from "@/lib/the
 import { SINGLE_BOOK_TEMPLATES, SINGLE_FILM_TEMPLATES } from "@/lib/palettes";
 import { extractCoverColors, recommendThemes, buildCoverThemes } from "@/lib/color";
 import { SinglePoster } from "@/components/poster/single/SinglePoster";
-import { TICKET_W, singlePosterHeight } from "@/components/poster/single/shared";
+import { singlePosterHeight, ticketBodyWidth } from "@/components/poster/single/shared";
 import type { PaletteId, SingleTemplateId } from "@/lib/types";
 import type { PosterTheme } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -44,25 +44,36 @@ export function SingleStage() {
   const activeTheme = THEMES[palette.id] ?? themeFromPalette(palette);
   // 当年同类记录序号（第 N 本 / 共 M 本）；仅书籍票根使用，无数据为 null
   const serial = useWorkSerial(single?.work.id);
-  // 票根模板书评/影评过长时画布自动加高（保持 3:4），预览尺寸随之变化
+  // 票根模板评论过长时画布自动加高；横向排版以 4:3 为基准并允许超宽，其余为 3:4
+  const horizontalTicket =
+    (activeTemplate === "book_ticket" || activeTemplate === "film_ticket") &&
+    meta?.ticketVariant === "horizontal";
   const posterH = single
     ? singlePosterHeight(activeTemplate, single.work, meta ?? {}, serial)
     : 1660;
-  // 仅票根模式的预览高度按实际渲染测量（票身高度自适应内容）
+  // 仅票根与横向完整海报均按实际渲染测量，保证超宽内容使用真实画布宽度
   const ticketWrapRef = useRef<HTMLDivElement>(null);
-  const [ticketH, setTicketH] = useState(1400);
+  const [ticketSize, setTicketSize] = useState({ width: 780, height: 1400 });
   useLayoutEffect(() => {
-    if (!ticketOnly) return;
+    if (!ticketOnly && !horizontalTicket) return;
     const el = ticketWrapRef.current;
     if (!el) return;
-    const update = () => setTicketH(el.offsetHeight || 1400);
+    const update = () =>
+      setTicketSize({
+        width: el.offsetWidth || (ticketOnly ? ticketBodyWidth(meta ?? {}) : 1242),
+        height: el.offsetHeight || (ticketOnly ? 1400 : posterH),
+      });
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [ticketOnly]);
-  const stageW = ticketOnly ? TICKET_W : 1242;
-  const stageH = ticketOnly ? ticketH : posterH;
+  }, [ticketOnly, horizontalTicket, meta, posterH]);
+  const stageW = ticketOnly
+    ? ticketSize.width
+    : horizontalTicket
+      ? Math.max(1242, ticketSize.width)
+      : 1242;
+  const stageH = ticketOnly ? ticketSize.height : posterH;
   const { stageRef, scale, offset, dragging, zoomBy, fit, actualSize, dragHandlers } =
     useStagePanZoom(stageW, stageH);
 
@@ -143,6 +154,41 @@ export function SingleStage() {
               </button>
             );
           })}
+
+          {/* 票根排版切换：经典（封面居中） / 上下分栏（封面铺满上半 + 打孔横线 + 下半信息） */}
+          {activeTemplate === "book_ticket" || activeTemplate === "film_ticket" ? (
+            <div className="flex shrink-0 items-center gap-1">
+              {(
+                [
+                  ["classic", "经典票根"],
+                  ["split", "上下分栏"],
+                  ["horizontal", "横向排版"],
+                ] as const
+              ).map(([variant, label]) => (
+                <button
+                  key={variant}
+                  type="button"
+                  disabled={!single}
+                  onClick={() => single && setSingleMeta(single.work.id, { ticketVariant: variant })}
+                  title={
+                    variant === "split"
+                      ? "上半部分铺满封面，左右打孔 + 横线分隔，下半部分展示作品信息"
+                      : variant === "horizontal"
+                        ? "左半部分封面，竖向撕票线分隔，右半部分展示作品信息"
+                        : "封面居中展示，书名在上、撕票线在下"
+                  }
+                  className={cn(
+                    "border px-2 py-[3px] text-[10px] tracking-[0.12em] transition-colors disabled:opacity-40",
+                    (meta?.ticketVariant ?? "classic") === variant
+                      ? "border-[#252525] bg-[#252525] text-[#F5F3EE]"
+                      : "border-[#D8D1C2] text-[#5B5548] hover:border-[#B9AC94] hover:text-[#252525]",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
 
           {/* 仅票根模式开关：预览/导出只保留票根本体，打孔透明 */}
           <button
@@ -278,7 +324,7 @@ export function SingleStage() {
                     : "absolute left-0 top-0 overflow-hidden bg-white shadow-[0_26px_60px_-30px_rgba(37,37,37,0.45)] ring-1 ring-black/5"
                 }
                 style={{
-                  width: stageW,
+                  width: ticketOnly || horizontalTicket ? "fit-content" : stageW,
                   height: ticketOnly ? "auto" : stageH,
                   transform: ticketOnly ? undefined : `scale(${scale})`,
                   transformOrigin: "top left",
@@ -287,7 +333,7 @@ export function SingleStage() {
                 {ticketOnly ? (
                   <div
                     style={{
-                      width: stageW,
+                      width: "fit-content",
                       transform: `scale(${scale})`,
                       transformOrigin: "top left",
                     }}
@@ -336,7 +382,7 @@ export function SingleStage() {
           {ticketOnly ? " · 仅票根" : ""}
         </span>
         <span className="u-label text-[7.5px]!">
-          {ticketOnly ? `${TICKET_W} × ${ticketH} PX · 透明背景` : `1242 × ${posterH} PX · 3 : 4`}
+          {ticketOnly ? `${ticketSize.width} × ${ticketSize.height} PX · 透明背景` : `${stageW} × ${posterH} PX · ${horizontalTicket ? "4 : 3+" : "3 : 4"}`}
         </span>
       </div>
     </div>

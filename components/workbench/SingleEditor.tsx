@@ -357,7 +357,7 @@ export function SingleEditor() {
 
         <div className="px-6 py-5">
           <p className="text-[9.5px] leading-relaxed tracking-[0.06em] text-[#B3AA9A]">
-            所有内容只展示你填写过的信息，不会编造出版社、评分或评价；导出为 1242 × 1660 高清 PNG。
+            所有内容只展示你填写过的信息，不会编造出版社、评分或评价；导出为高清 PNG，尺寸随当前排版与内容自动适配。
           </p>
         </div>
       </div>

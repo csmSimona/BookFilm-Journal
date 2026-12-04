@@ -22,8 +22,10 @@ export function ticketStageColor(p: Palette): string {
 export const POSTER_W = 1242;
 /** 单本作品海报画布为 3:4，与月度/年度海报一致。 */
 export const POSTER_H = 1660;
+/** 横向票根背景画布的基准高度；默认宽 1242、高 932，超宽内容会撑大画布。 */
+export const POSTER_LANDSCAPE_H = Math.round((POSTER_W * 3) / 4);
 
-/** 单本作品海报统一画布（3:4）。 */
+/** 单本作品海报统一画布（默认 3:4，横向票根以 4:3 为基准并允许动态加宽）。 */
 export function SingleFrame({
   p,
   children,
@@ -34,7 +36,7 @@ export function SingleFrame({
   p: Palette;
   children: ReactNode;
   style?: CSSProperties;
-  /** 画布高度：票根模板书评/影评过长时自动加高，仍保持 3:4 比例。 */
+  /** 画布高度：票根模板内容过长时自动加高；横向排版以 932 为基准高度。 */
   height?: number;
   /** 噪点纹理；票根模板传 false 保持纯色，保证打孔效果干净。 */
   noise?: boolean;
@@ -67,19 +69,34 @@ export function microLabel(p: Palette, extra?: CSSProperties): CSSProperties {
   };
 }
 
-export function DashedRule({ p, style }: { p: Palette; style?: CSSProperties }) {
+export function DashedRule({ p, style, vertical = false }: { p: Palette; style?: CSSProperties; vertical?: boolean }) {
   // 分割线加深加粗：向主文字色方向压深一档，保证在票面上清晰可辨
   const lineColor = mixHex(p.divider, p.textPrimary, 0.45);
+  if (vertical) {
+    // 竖向撕票线（横向票根：左封面 / 右信息的分隔）
+    return <div style={{ borderLeft: `2px dashed ${lineColor}`, width: 0, alignSelf: "stretch", ...style }} />;
+  }
   return <div style={{ borderTop: `2px dashed ${lineColor}`, width: "100%", ...style }} />;
 }
 
 /** 仅票根模式：票身宽度（与两个票根模板一致）。 */
 export const TICKET_W = 780;
+/** 横向排版票身宽度（左封面 + 右信息，需要更宽的票面）。 */
+export const TICKET_H_W = 1060;
+/** 横向排版左半封面宽度；右半信息区可用宽度 = 1060 - 420 - 分隔线 2 - 左右内边距 92。 */
+export const TICKET_H_COVER_W = 420;
+/** 横向票根左右两侧的垂直齿孔数量。 */
+export const TICKET_H_SIDE_PUNCHES = 9;
+/** 按排版返回票身宽度。 */
+export function ticketBodyWidth(meta: { ticketVariant?: "classic" | "split" | "horizontal" }): number {
+  return meta.ticketVariant === "horizontal" ? TICKET_H_W : TICKET_W;
+}
 
 /**
  * 仅票根模式的透明打孔 mask：多层 radial-gradient 相乘（mask-composite: intersect），
- * 每层在孔位处透明、其余不透明——上下边缘齿孔 + 撕票线两端半圆全部「打穿」。
- * tearY 为撕票线相对票身顶部的偏移（孔圆心）。
+ * 每层在孔位处透明、其余不透明。
+ * 经典/上下分栏：上下边缘齿孔 + 撕票线左右半圆；tearY 为撕票线孔圆心。
+ * 横向排版传 tearX：左右边缘垂直齿孔 + 竖向撕票线在票身上下边缘各一个半圆孔。
  */
 export function buildTicketMaskImage(
   width: number,
@@ -88,16 +105,28 @@ export function buildTicketMaskImage(
   punchCount = 15,
   punchR = 13,
   tearR = 20,
+  tearX?: number,
 ): string {
   const parts: string[] = [];
-  const step = width / punchCount;
-  for (let i = 0; i < punchCount; i++) {
-    const x = (i + 0.5) * step;
-    parts.push(`radial-gradient(circle ${punchR}px at ${x}px 0px, transparent 97%, #000 100%)`);
-    parts.push(`radial-gradient(circle ${punchR}px at ${x}px ${height}px, transparent 97%, #000 100%)`);
+  if (tearX !== undefined) {
+    const step = height / punchCount;
+    for (let i = 0; i < punchCount; i++) {
+      const y = (i + 0.5) * step;
+      parts.push(`radial-gradient(circle ${punchR}px at 0px ${y}px, transparent 97%, #000 100%)`);
+      parts.push(`radial-gradient(circle ${punchR}px at ${width}px ${y}px, transparent 97%, #000 100%)`);
+    }
+    parts.push(`radial-gradient(circle ${tearR}px at ${tearX}px 0px, transparent 97%, #000 100%)`);
+    parts.push(`radial-gradient(circle ${tearR}px at ${tearX}px ${height}px, transparent 97%, #000 100%)`);
+  } else {
+    const step = width / punchCount;
+    for (let i = 0; i < punchCount; i++) {
+      const x = (i + 0.5) * step;
+      parts.push(`radial-gradient(circle ${punchR}px at ${x}px 0px, transparent 97%, #000 100%)`);
+      parts.push(`radial-gradient(circle ${punchR}px at ${x}px ${height}px, transparent 97%, #000 100%)`);
+    }
+    parts.push(`radial-gradient(circle ${tearR}px at 0px ${tearY}px, transparent 97%, #000 100%)`);
+    parts.push(`radial-gradient(circle ${tearR}px at ${width}px ${tearY}px, transparent 97%, #000 100%)`);
   }
-  parts.push(`radial-gradient(circle ${tearR}px at 0px ${tearY}px, transparent 97%, #000 100%)`);
-  parts.push(`radial-gradient(circle ${tearR}px at ${width}px ${tearY}px, transparent 97%, #000 100%)`);
   return parts.join(", ");
 }
 
@@ -473,8 +502,8 @@ function estimateReviewExtraHeight(
 
 /**
  * 单本海报画布高度：票根模板按内容估算（海报图 + 标题 + 副行 + 档案网格 + 评分
- * + 评论 + 序号），内容超出基准 1660 时自动加高画布（宽度固定 1242），保证不溢出。
- * 预览、导出与模板本体统一调用本函数，保证尺寸一致。
+ * + 评论 + 序号），内容超出基准高度时自动加高画布，保证不溢出。
+ * 经典/上下分栏宽度固定 1242；横向排版由实际票身与左右留白决定宽度。
  */
 export function singlePosterHeight(
   template: string,
@@ -485,20 +514,24 @@ export function singlePosterHeight(
   const layout = TICKET_LAYOUT[template as keyof typeof TICKET_LAYOUT];
   if (!layout) return POSTER_H;
   const isFilm = template === "film_ticket";
-  const innerW = layout.width - layout.padX * 2; // 640
+  const horizontal = meta.ticketVariant === "horizontal";
+  // 横向排版：右半信息区宽度（票身 1060 - 左封面 420 - 分隔线 2 - 内边距 92）
+  const innerW = horizontal ? 546 : layout.width - layout.padX * 2; // 竖向票根为 640
   // 画布上下留白 76×2 + 票根上下内边距 48+44
   const chrome = 152 + 92;
 
-  // 海报图：宽度固定 630，按常见封面比例估算高度（书籍 0.72 / 电影海报 0.68）
-  const imgH = 630 / (isFilm ? 0.68 : 0.72);
+  // 海报图：经典排版宽度固定 630；上下分栏排版铺满票身宽度（780），
+  // 高度按封面原始比例动态变化（估算取常见比例：书籍 0.72 / 电影海报 0.68）
+  const split = meta.ticketVariant === "split";
+  const imgH = (horizontal ? TICKET_H_COVER_W : split ? layout.width : 630) / (isFilm ? 0.68 : 0.72);
 
   // 标题：粗体 58 / 行高 1.25，最多 2 行（年份括号按约 6 字符折算）
   const titleLen = (work.title || "未命名").length + (work.year ? 6 : 0);
   const titleChars = Math.max(4, Math.floor((innerW / 58) * 0.92));
   const titleH = Math.min(2, Math.ceil(titleLen / titleChars)) * 58 * 1.25;
 
-  // 撕票线：marginTop 28 + 分割线
-  const tearH = 29;
+  // 撕票线：经典排版 marginTop 28 + 分割线；上下分栏排版紧贴封面下缘
+  const tearH = split ? 1 : 29;
 
   // 撕票线下副行：书籍 著者 / 译者·出版社（各一行 30×1.8）；电影 英文原名（最多 2 行）
   let subH = 0;
@@ -558,6 +591,13 @@ export function singlePosterHeight(
 
   // 序号块：分割线 + 序号行
   const serialH = serial ? 90 : 0;
+
+  // 横向排版：票身高度由右半信息区决定（信息区定宽 638），封面高度与票身一致、宽度按封面比例
+  if (horizontal) {
+    const infoH = 80 + titleH + subH + factsH + ratingH + reviewH + reviewExtra + serialH;
+    const neededH = 152 + infoH;
+    return Math.max(POSTER_LANDSCAPE_H, Math.round(neededH * 1.06));
+  }
 
   const needed =
     chrome + imgH + 36 + titleH + tearH + subH + factsH + ratingH + reviewH + reviewExtra + serialH;
@@ -628,6 +668,7 @@ export function PunchColumn({
     <div
       style={{
         position: "absolute",
+        zIndex: 1,
         top: 0,
         bottom: 0,
         display: "flex",
