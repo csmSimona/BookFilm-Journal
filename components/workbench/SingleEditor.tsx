@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import {
   useJournalStore,
   useSingleWork,
+  useWorkSerial,
 } from "@/store/useJournalStore";
 import type { SingleCategory, SingleTemplateId, SingleWorkMeta } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -73,6 +74,9 @@ export function SingleEditor() {
   const setSingleTemplate = useJournalStore((s) => s.setSingleTemplate);
   const updateWork = useJournalStore((s) => s.updateWork);
   const single = useSingleWork();
+  const workSerial = useWorkSerial(single?.work.id);
+  // 序号默认值（自动计数）：无数据时显示 01 占位
+  const defaultSerial = workSerial ?? { index: 1, allIndex: 1 };
 
   /** 全部该类型作品（按年份月份倒序），直接读取已有月度记录。 */
   const records = useMemo(() => {
@@ -293,14 +297,34 @@ export function SingleEditor() {
               </p>
             </Section>
 
+            {/* 清单序号：输入框默认回显自动计数，编辑后覆盖；清空（空字符串）恢复自动计数 */}
+            <Section title="SERIAL — 清单序号">
+              <div className="grid grid-cols-2 gap-2">
+                <Field
+                  label="年度"
+                  value={meta.serialYear ?? String(defaultSerial.index).padStart(2, "0")}
+                  onChange={(v) => patchMeta({ serialYear: v })}
+                />
+                <Field
+                  label="累计"
+                  value={meta.serialTotal ?? String(defaultSerial.allIndex).padStart(2, "0")}
+                  onChange={(v) => patchMeta({ serialTotal: v })}
+                />
+              </div>
+              <p className="mt-2 text-[9px] leading-relaxed tracking-[0.04em] text-[#AAA295]">
+                展示在票根底部分隔线下方；输入框默认回显按月度记录自动计数的序号，编辑后覆盖默认值；清空某一项则海报不展示该项，两项都清空时整个序号区域不渲染。纯数字自动补齐两位（如 1 → 01）。
+              </p>
+            </Section>
+
             {/* 评论编辑：金句摘录与完整评价可同时填写、同时在海报上展示 */}
             <Section title="REVIEW — 书评 / 影评">
               <div className="mt-3 flex flex-col gap-3">
                 <Field
-                  label="QUOTE · 金句摘录（可留空）"
+                  label="QUOTE · 金句摘录（可留空，支持换行）"
                   value={meta.quote}
                   onChange={(v) => patchMeta({ quote: v })}
                   placeholder="书中 / 片中让你印象深刻的一句"
+                  textarea
                 />
                 <Field
                   label="REVIEW · 完整评价（可留空，未填写时回显月度短评）"

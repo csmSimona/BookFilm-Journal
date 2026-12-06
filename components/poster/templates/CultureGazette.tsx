@@ -1,4 +1,4 @@
-import { CATEGORY_META, flattenWorks } from "@/lib/types";
+import { CATEGORY_META, flattenWorks, isFavoriteSpecial } from "@/lib/types";
 import type { JournalDesign, JournalDoc, Palette, PeriodInfo } from "@/lib/types";
 import { periodLabelCn, periodTitleCn } from "@/lib/period";
 import {

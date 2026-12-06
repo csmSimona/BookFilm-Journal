@@ -11,7 +11,12 @@ import { THEMES, MAIN_THEMES, CLASSIC_THEMES, themeFromPalette } from "@/lib/the
 import { SINGLE_BOOK_TEMPLATES, SINGLE_FILM_TEMPLATES } from "@/lib/palettes";
 import { extractCoverColors, recommendThemes, buildCoverThemes } from "@/lib/color";
 import { SinglePoster } from "@/components/poster/single/SinglePoster";
-import { singlePosterHeight, ticketBodyWidth } from "@/components/poster/single/shared";
+import {
+  isBlurStage,
+  singlePosterHeight,
+  ticketBodyWidth,
+  ticketLayout,
+} from "@/components/poster/single/shared";
 import type { PaletteId, SingleTemplateId } from "@/lib/types";
 import type { PosterTheme } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -35,6 +40,8 @@ export function SingleStage() {
   };
   const templateOptions = singleCategory === "books" ? SINGLE_BOOK_TEMPLATES : SINGLE_FILM_TEMPLATES;
   const meta = single ? metas[single.work.id] : undefined;
+  // 氛围衬纸开关（兼容 legacy ticketVariant "blur"）
+  const blurStage = isBlurStage(meta ?? {});
   const activeTemplate: SingleTemplateId =
     meta?.template ?? (singleCategory === "books" ? "book_ticket" : "film_ticket");
   // 仅票根模式：预览/导出只保留票根本体（无衬纸），打孔位置透明（按作品持久化）
@@ -155,7 +162,7 @@ export function SingleStage() {
             );
           })}
 
-          {/* 票根排版切换：经典（封面居中） / 上下分栏（封面铺满上半 + 打孔横线 + 下半信息） */}
+          {/* 票根排版切换：经典（封面居中） / 上下分栏 / 横向排版 */}
           {activeTemplate === "book_ticket" || activeTemplate === "film_ticket" ? (
             <div className="flex shrink-0 items-center gap-1">
               {(
@@ -179,7 +186,7 @@ export function SingleStage() {
                   }
                   className={cn(
                     "border px-2 py-[3px] text-[10px] tracking-[0.12em] transition-colors disabled:opacity-40",
-                    (meta?.ticketVariant ?? "classic") === variant
+                    ticketLayout(meta ?? {}) === variant
                       ? "border-[#252525] bg-[#252525] text-[#F5F3EE]"
                       : "border-[#D8D1C2] text-[#5B5548] hover:border-[#B9AC94] hover:text-[#252525]",
                   )}
@@ -190,27 +197,61 @@ export function SingleStage() {
             </div>
           ) : null}
 
-          {/* 仅票根模式开关：预览/导出只保留票根本体，打孔透明 */}
-          <button
-            type="button"
-            disabled={!single}
-            onClick={() => single && setSingleMeta(single.work.id, { ticketOnly: !ticketOnly })}
-            title="仅票根：预览与导出去掉衬纸海报背景，打孔位置透明"
-            className={cn(
-              "ml-auto flex shrink-0 items-center gap-1.5 border px-2 py-[3px] text-[10px] tracking-[0.12em] transition-colors disabled:opacity-40",
-              ticketOnly
-                ? "border-[#252525] bg-[#252525] text-[#F5F3EE]"
-                : "border-[#D8D1C2] text-[#5B5548] hover:border-[#B9AC94] hover:text-[#252525]",
-            )}
-          >
-            <span
-              className={cn(
-                "h-[8px] w-[8px] rounded-full border",
-                ticketOnly ? "border-[#F5F3EE] bg-[#F5F3EE]" : "border-[#B3AA9A] bg-transparent",
-              )}
-            />
-            仅票根
-          </button>
+          {/* 票根收藏专属开关：氛围衬纸（模糊封面衬纸背景） + 仅票根（无衬纸透明导出） */}
+          {activeTemplate === "book_ticket" || activeTemplate === "film_ticket" ? (
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                disabled={!single}
+                onClick={() =>
+                  single &&
+                  setSingleMeta(single.work.id, {
+                    blurStage: !blurStage,
+                    // legacy ticketVariant "blur" 一并归一化为 classic
+                    ticketVariant:
+                      (meta?.ticketVariant as string | undefined) === "blur"
+                        ? "classic"
+                        : meta?.ticketVariant,
+                  })
+                }
+                title="氛围衬纸：衬纸背景改为封面放大模糊，票根打孔真实透出模糊背景（可与任意排版叠加）"
+                className={cn(
+                  "flex shrink-0 items-center gap-1.5 border px-2 py-[3px] text-[10px] tracking-[0.12em] transition-colors disabled:opacity-40",
+                  blurStage
+                    ? "border-[#252525] bg-[#252525] text-[#F5F3EE]"
+                    : "border-[#D8D1C2] text-[#5B5548] hover:border-[#B9AC94] hover:text-[#252525]",
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-[8px] w-[8px] rounded-full border",
+                    blurStage ? "border-[#F5F3EE] bg-[#F5F3EE]" : "border-[#B3AA9A] bg-transparent",
+                  )}
+                />
+                氛围衬纸
+              </button>
+              <button
+                type="button"
+                disabled={!single}
+                onClick={() => single && setSingleMeta(single.work.id, { ticketOnly: !ticketOnly })}
+                title="仅票根：预览与导出去掉衬纸海报背景，打孔位置透明"
+                className={cn(
+                  "flex shrink-0 items-center gap-1.5 border px-2 py-[3px] text-[10px] tracking-[0.12em] transition-colors disabled:opacity-40",
+                  ticketOnly
+                    ? "border-[#252525] bg-[#252525] text-[#F5F3EE]"
+                    : "border-[#D8D1C2] text-[#5B5548] hover:border-[#B9AC94] hover:text-[#252525]",
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-[8px] w-[8px] rounded-full border",
+                    ticketOnly ? "border-[#F5F3EE] bg-[#F5F3EE]" : "border-[#B3AA9A] bg-transparent",
+                  )}
+                />
+                仅票根
+              </button>
+            </div>
+          ) : null}
         </div>
 
         {/* 配色切换 */}

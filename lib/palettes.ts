@@ -88,7 +88,7 @@ export const TEMPLATE_META = {
     name: "MOODBOARD",
     cn: "情绪拼贴",
     code: "09",
-    hint: "自由拼贴 · 主题取色",
+    hint: "自由拼贴 · 跟随主题配色",
     layouts: [
       { id: "a", label: "自由拼贴" },
       { id: "b", label: "网格拼贴" },
@@ -101,6 +101,7 @@ export const TEMPLATE_META = {
     hint: "真实拼图接口 · 每一片是一张作品封面",
     layouts: [
       { id: "puzzle-auto", label: "自动布局" },
+      { id: "puzzle-scatter", label: "散落拼图" },
       { id: "3x3", label: "3 × 3" },
       { id: "3x4", label: "3 × 4" },
       { id: "4x4", label: "4 × 4" },

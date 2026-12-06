@@ -110,10 +110,16 @@ export interface SingleWorkMeta {
   ticketOnly?: boolean;
   /** 票根排版：classic 经典（封面居中+标题在上）；split 上下分栏（封面铺满上半，打孔横线分隔，信息全在下半）；horizontal 横向（左半封面、竖向撕票线、右半信息）。 */
   ticketVariant?: "classic" | "split" | "horizontal";
+  /** 氛围衬纸：衬纸画布背景改为封面放大模糊，打孔真实透出背景；可与任意排版叠加。 */
+  blurStage?: boolean;
+  /** 清单序号「年度」：手工填写（如 01），留空则票根底部不展示该条目。 */
+  serialYear?: string;
+  /** 清单序号「累计」：手工填写（如 03），留空则票根底部不展示该条目。 */
+  serialTotal?: string;
 }
 /** 与 PaletteId 同义的语义别名：主题系统统一使用该类型名。 */
 export type ThemeId = PaletteId;
-export type LayoutId = "a" | "b" | "c" | "d" | "puzzle-auto" | "3x3" | "3x4" | "4x4" | "4x5" | "5x5";
+export type LayoutId = "a" | "b" | "c" | "d" | "puzzle-auto" | "puzzle-scatter" | "3x3" | "3x4" | "4x4" | "4x5" | "5x5";
 
 export interface Work {
   id: string;
@@ -253,4 +259,12 @@ export function flattenWorks(doc: JournalDoc): Entry[] {
     ...doc.films.map((work) => ({ work, category: "films" as Category })),
     ...doc.music.map((work) => ({ work, category: "music" as Category })),
   ];
+}
+
+/** 「本期最爱」的特殊选项值：不指向具体作品，海报端原样展示文字。 */
+export const FAVORITE_SPECIAL_VALUES = ["选不出来，都爱", "选不出来，都不太行"] as const;
+
+/** 判断本期最爱是否为特殊选项（不指向具体作品）。 */
+export function isFavoriteSpecial(favorite: string): boolean {
+  return (FAVORITE_SPECIAL_VALUES as readonly string[]).includes(favorite);
 }

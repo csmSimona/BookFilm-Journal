@@ -1,8 +1,9 @@
+import { useState } from "react";
 import type { CSSProperties } from "react";
 import { CATEGORY_META, flattenWorks } from "@/lib/types";
-import type { JournalDesign, JournalDoc, Palette, PeriodInfo } from "@/lib/types";
-import { periodLabelCn, periodTitleCn, periodTitleEn } from "@/lib/period";
-import { CN_SANS, CN_SERIF, Cover, Frame, SERIF } from "../shared";
+import type { JournalDesign, JournalDoc, Palette, PeriodInfo, Work } from "@/lib/types";
+import { periodLabelCn, periodTitleEn } from "@/lib/period";
+import { CN_SANS, CN_SERIF, Cover, Frame, SERIF, SegmentedText, micro } from "../shared";
 
 interface Props {
   doc: JournalDoc;
@@ -19,21 +20,6 @@ function hash(input: string) {
     h = (h * 31 + input.charCodeAt(i)) >>> 0;
   }
   return h;
-}
-
-function keywords(doc: JournalDoc, period: PeriodInfo) {
-  const raw = (doc.theme || "")
-    .split(/[，,。、·\/\s]+/)
-    .map((item) => item.trim())
-    .filter(Boolean);
-  const fallback = [
-    periodTitleCn(period),
-    doc.books.length ? "阅读" : "",
-    doc.films.length ? "观影" : "",
-    doc.music.length ? "聆听" : "",
-  ].filter(Boolean);
-  const list = [...raw, ...fallback].filter((item, index, arr) => arr.indexOf(item) === index);
-  return list.slice(0, 4);
 }
 
 function cardCaption(entry: Entry, index: number, deep: string, mid: string, compact: boolean) {
@@ -91,20 +77,88 @@ function Tape({ color, style }: { color: string; style?: CSSProperties }) {
 
 type CollageItem = { entry: Entry; index: number };
 
-export function Moodboard({ doc, design, palette, period }: Props) {
+/** 音乐专辑为 1:1 方图，竖版格子的留白处用同封面模糊放大作为背景填充。 */
+function MusicCover({ work, p, style }: { work: Work; p: Palette; style?: CSSProperties }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const showImage = Boolean(work.cover) && failedSrc !== work.cover;
+
+  return (
+    <div
+      style={{
+        position: "relative",
+        overflow: "hidden",
+        background: p.coverBackground,
+        border: `1px solid ${p.divider}`,
+        ...style,
+      }}
+    >
+      {showImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={work.cover}
+          alt=""
+          aria-hidden
+          draggable={false}
+          referrerPolicy="no-referrer"
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            // 放大避免模糊边缘露出透明空隙
+            transform: "scale(1.18)",
+            filter: "blur(20px)",
+            opacity: 0.9,
+          }}
+        />
+      ) : null}
+      {showImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={work.cover}
+          alt={work.title}
+          draggable={false}
+          referrerPolicy="no-referrer"
+          onError={() => setFailedSrc(work.cover)}
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "contain",
+            display: "block",
+          }}
+        />
+      ) : (
+        <Cover work={work} p={p} style={{ width: "100%", height: "100%", border: "none" }} />
+      )}
+    </div>
+  );
+}
+
+export function Moodboard({ doc, design, palette: p, period }: Props) {
   const all = flattenWorks(doc);
-  const seed = doc.theme || period.monthsCn || "moodboard";
-  const hue = hash(seed) % 360;
+  // 配色跟随主题选择：直接取用当前调色板 token，切换配色即时生效
   const tone = {
-    bg: `hsl(${hue}, 30%, 95%)`,
-    deep: `hsl(${hue}, 20%, 18%)`,
-    mid: `hsl(${hue}, 16%, 48%)`,
-    accent: `hsl(${hue}, 38%, 40%)`,
-    soft: `hsl(${hue}, 30%, 82%)`,
-    card: `hsl(${hue}, 24%, 98%)`,
+    bg: p.background,
+    deep: p.textPrimary,
+    mid: p.textSecondary,
+    accent: p.accent,
+    soft: p.divider,
+    card: p.surface,
   };
-  const words = keywords(doc, period);
   const favorite = all.find((entry) => entry.work.title === doc.favorite) ?? null;
+
+  // —— 主副标题交换：大字为中文整句标题，右侧小字为英文月份 ——
+  const monthName = periodTitleEn(period);
+  const cnTitle = `${periodLabelCn(period)}书影音记录`;
+  // 按字符宽度估算：半角字符 0.56em，全角字符 1em
+  const cnEm = [...cnTitle].reduce(
+    (acc, ch) => acc + (/[\x00-\xff]/.test(ch) ? 0.56 : 1),
+    0,
+  );
+  const titleSize = Math.max(36, Math.min(84, Math.floor(830 / Math.max(6, cnEm))));
   const ordered = favorite
     ? [favorite, ...all.filter((entry) => entry !== favorite)]
     : all;
@@ -117,7 +171,7 @@ export function Moodboard({ doc, design, palette, period }: Props) {
   const compact = all.length > 12;
 
   return (
-    <Frame p={palette} style={{ background: tone.bg, color: tone.deep }}>
+    <Frame p={p} style={{ background: tone.bg, color: tone.deep }}>
       <div
         style={{
           position: "relative",
@@ -130,138 +184,76 @@ export function Moodboard({ doc, design, palette, period }: Props) {
           flexDirection: "column",
         }}
       >
-        {/* Header */}
+        {/* Masthead —— 与经典杂志一致的刊头（取色沿用拼贴板主题色） */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ width: 6, height: 6, background: tone.accent, display: "inline-block" }} />
+            <span style={micro(p, { color: tone.deep, fontSize: 9, letterSpacing: "0.3em" })}>
+              MONTHLY JOURNAL
+            </span>
+          </div>
+          <span style={micro(p, { fontSize: 8.5, letterSpacing: "0.26em" })}>
+            BOOKS · FILMS · MUSIC
+          </span>
+          <span style={micro(p, { color: tone.deep, fontSize: 9, letterSpacing: "0.26em" })}>
+            VOL. {period.volLabel} — {period.yearLabel}
+          </span>
+        </div>
+        <div style={{ height: 1, background: tone.soft, marginTop: 13 }} />
+
+        {/* 月份标题 —— 大字中文整句标题 + 英文月份小字副标题 */}
         <div
           style={{
-            flex: "none",
             display: "flex",
-            alignItems: "flex-start",
+            alignItems: "flex-end",
             justifyContent: "space-between",
-            gap: 30,
+            flexWrap: "wrap",
+            gap: 18,
+            marginTop: 24,
           }}
         >
-          <div>
-            <div
-              style={{
-                fontFamily: SERIF,
-                fontSize: 10,
-                letterSpacing: "0.42em",
-                color: tone.accent,
-              }}
-            >
-              MOODBOARD · VOL. {period.volLabel}
-            </div>
+          <div style={{ minWidth: 0 }}>
             <div
               style={{
                 fontFamily: CN_SERIF,
-                fontSize: 68,
-                lineHeight: 1.15,
-                letterSpacing: "0.14em",
+                fontSize: titleSize,
+                lineHeight: 1.12,
+                letterSpacing: "0.06em",
                 color: tone.deep,
-                marginTop: 10,
-                whiteSpace: "nowrap",
+                fontWeight: 500,
+                whiteSpace: "pre-wrap",
               }}
             >
-              {periodTitleCn(period)}
+              <SegmentedText text={periodLabelCn(period)} suffix="书影音记录" />
             </div>
+          </div>
+          <div style={{ textAlign: "right", paddingBottom: 8, marginLeft: "auto" }}>
             <div
               style={{
                 fontFamily: SERIF,
-                fontSize: 17,
-                fontStyle: "italic",
-                letterSpacing: "0.18em",
-                color: tone.mid,
-                marginTop: 2,
+                fontSize: 21,
+                letterSpacing: "0.14em",
+                textTransform: "uppercase",
+                color: tone.deep,
+                lineHeight: 1.3,
               }}
             >
-              {periodTitleEn(period)} · {String(all.length).padStart(2, "0")} MOMENTS
+              {monthName}
             </div>
-          </div>
-
-          <div style={{ width: 380, flex: "none", textAlign: "right" }}>
-            <div
-              style={{
-                fontFamily: CN_SANS,
-                fontSize: 7,
-                letterSpacing: "0.24em",
-                color: tone.mid,
-              }}
-            >
-              月度关键词 · KEYWORDS
-            </div>
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                justifyContent: "flex-end",
-                gap: 6,
-                marginTop: 9,
-              }}
-            >
-              {words.map((word) => (
-                <span
-                  key={word}
-                  style={{
-                    fontFamily: CN_SERIF,
-                    fontSize: 11,
-                    letterSpacing: "0.1em",
-                    color: tone.deep,
-                    border: `1px solid ${tone.soft}`,
-                    background: `${tone.card}`,
-                    padding: "4px 9px",
-                  }}
-                >
-                  {word}
-                </span>
-              ))}
-            </div>
-            {doc.summary ? (
+            {doc.theme ? (
               <div
                 style={{
-                  fontFamily: CN_SANS,
-                  fontSize: 9.5,
-                  lineHeight: 1.8,
-                  letterSpacing: "0.04em",
+                  fontFamily: CN_SERIF,
+                  fontSize: 15,
+                  letterSpacing: "0.12em",
                   color: tone.mid,
-                  marginTop: 12,
-                  display: "-webkit-box",
-                  WebkitLineClamp: 3,
-                  WebkitBoxOrient: "vertical",
-                  overflow: "hidden",
+                  marginTop: 9,
+                  lineHeight: 1.5,
                 }}
               >
-                {doc.summary}
+                「{doc.theme}」
               </div>
             ) : null}
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "flex-end",
-                gap: 6,
-                marginTop: 12,
-              }}
-            >
-              <span
-                style={{
-                  width: 9,
-                  height: 9,
-                  background: tone.accent,
-                  display: "inline-block",
-                  borderRadius: 999,
-                }}
-              />
-              <span
-                style={{
-                  fontFamily: CN_SANS,
-                  fontSize: 6.5,
-                  letterSpacing: "0.2em",
-                  color: tone.mid,
-                }}
-              >
-                TONE AUTO-GENERATED FROM THEME
-              </span>
-            </div>
           </div>
         </div>
 
@@ -331,16 +323,19 @@ export function Moodboard({ doc, design, palette, period }: Props) {
                   }}
                 >
                   <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-                    <Cover
-                      work={entry.work}
-                      p={palette}
-                      fit={entry.category === "music" ? "contain" : "cover"}
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        border: `1px solid ${tone.soft}`,
-                      }}
-                    />
+                    {entry.category === "music" ? (
+                      <MusicCover work={entry.work} p={p} style={{ width: "100%", height: "100%" }} />
+                    ) : (
+                      <Cover
+                        work={entry.work}
+                        p={p}
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          border: `1px solid ${tone.soft}`,
+                        }}
+                      />
+                    )}
                   </div>
                   {cardCaption(entry, i + 1, tone.deep, tone.mid, compact)}
                 </div>
@@ -422,16 +417,23 @@ export function Moodboard({ doc, design, palette, period }: Props) {
                           />
                         ) : null}
                         <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-                          <Cover
-                            work={entry.work}
-                            p={palette}
-                            fit={entry.category === "music" ? "contain" : "cover"}
-                            style={{
-                              width: "100%",
-                              height: "100%",
-                              border: `1px solid ${tone.soft}`,
-                            }}
-                          />
+                          {entry.category === "music" ? (
+                            <MusicCover
+                              work={entry.work}
+                              p={p}
+                              style={{ width: "100%", height: "100%" }}
+                            />
+                          ) : (
+                            <Cover
+                              work={entry.work}
+                              p={p}
+                              style={{
+                                width: "100%",
+                                height: "100%",
+                                border: `1px solid ${tone.soft}`,
+                              }}
+                            />
+                          )}
                         </div>
                         {cardCaption(entry, index + 1, tone.deep, tone.mid, compact)}
                       </div>
@@ -443,30 +445,85 @@ export function Moodboard({ doc, design, palette, period }: Props) {
           </div>
         )}
 
+        {/* Footer —— 与经典杂志一致的分类统计 + 本期最爱 */}
         <div
           style={{
             flex: "none",
             marginTop: 14,
-            paddingTop: 10,
             borderTop: `1px solid ${tone.soft}`,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 16,
-            fontFamily: CN_SANS,
-            fontSize: 7,
-            letterSpacing: "0.18em",
-            color: tone.mid,
           }}
         >
-          <span>{periodLabelCn(period)} · MOODBOARD</span>
-          <span style={{ color: tone.accent }}>
-            {favorite ? `中心情绪 · ${favorite.work.title}` : "A PERSONAL MOOD COLLAGE"}
-          </span>
-          <span>
-            书 {String(doc.books.length).padStart(2, "0")} / 影 {String(doc.films.length).padStart(2, "0")}{" "}
-            / 音 {String(doc.music.length).padStart(2, "0")}
-          </span>
+          <div style={{ display: "flex", alignItems: "flex-end", padding: "15px 0 13px" }}>
+            {(
+              [
+                ["books", doc.books.length],
+                ["films", doc.films.length],
+                ["music", doc.music.length],
+              ] as const
+            )
+              .filter(([, value]) => value > 0)
+              .map(([key, value], i) => (
+                <div
+                  key={key}
+                  style={{
+                    flex: "0 0 128px",
+                    display: "flex",
+                    alignItems: "baseline",
+                    gap: 8,
+                    borderLeft: i === 0 ? "none" : `1px solid ${tone.soft}`,
+                    paddingLeft: i === 0 ? 0 : 22,
+                    marginLeft: i === 0 ? 0 : 22,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontFamily: SERIF,
+                      fontSize: 40,
+                      lineHeight: 1,
+                      color: tone.deep,
+                      letterSpacing: "-0.02em",
+                    }}
+                  >
+                    {String(value).padStart(2, "0")}
+                  </span>
+                  <span>
+                    <span
+                      style={{
+                        display: "block",
+                        fontFamily: CN_SERIF,
+                        fontSize: 11,
+                        color: tone.deep,
+                        letterSpacing: "0.18em",
+                      }}
+                    >
+                      {CATEGORY_META[key].cn}
+                    </span>
+                    <span style={micro(p, { fontSize: 7, letterSpacing: "0.18em", color: tone.mid })}>
+                      {CATEGORY_META[key].en}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            <div style={{ flex: 1 }} />
+            {favorite ? (
+              <div style={{ textAlign: "right", paddingBottom: 2 }}>
+                <div style={micro(p, { fontSize: 7.5, letterSpacing: "0.2em", color: tone.mid })}>
+                  本期最爱 · FAVORITE
+                </div>
+                <div
+                  style={{
+                    fontFamily: CN_SERIF,
+                    fontSize: 14,
+                    color: tone.deep,
+                    marginTop: 5,
+                    letterSpacing: "0.08em",
+                  }}
+                >
+                  {favorite.work.title}
+                </div>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
     </Frame>

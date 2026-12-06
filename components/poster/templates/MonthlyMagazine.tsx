@@ -1,4 +1,4 @@
-import { CATEGORY_META, flattenWorks } from "@/lib/types";
+import { CATEGORY_META, flattenWorks, isFavoriteSpecial } from "@/lib/types";
 import type { JournalDesign, JournalDoc, Palette, PeriodInfo } from "@/lib/types";
 import { periodLabelCn, periodTitleCn, periodTitleEn } from "@/lib/period";
 import {
@@ -150,7 +150,9 @@ function Hero({ entry, p }: { entry: Entry; p: Palette }) {
 export function MonthlyMagazine({ doc, design, palette: p, period }: Props) {
   const all = flattenWorks(doc);
   const favorite =
-    all.find((entry) => entry.work.title === doc.favorite) ?? all[0] ?? null;
+    all.find((entry) => entry.work.title === doc.favorite) ??
+    (isFavoriteSpecial(doc.favorite) ? null : all[0]) ??
+    null;
   const rest = favorite ? all.filter((entry) => entry !== favorite) : [];
 
   const big = period.big || "11";

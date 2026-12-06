@@ -25,6 +25,49 @@ export const POSTER_H = 1660;
 /** 横向票根背景画布的基准高度；默认宽 1242、高 932，超宽内容会撑大画布。 */
 export const POSTER_LANDSCAPE_H = Math.round((POSTER_W * 3) / 4);
 
+/**
+ * 氛围票根：衬纸画布的封面模糊背景层。
+ * 封面放大裁切 + 高斯模糊铺满画布，再叠一层衬底色蒙层压暗，
+ * 让票面信息在模糊背景上保持可读；无封面时退化为纯衬底色。
+ */
+export function BlurredCoverBackdrop({
+  work,
+  stage,
+}: {
+  work: Work;
+  /** 衬底色（ticketStageColor），同时作为蒙层颜色保持配色统一。 */
+  stage: string;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const showImage = Boolean(work.cover) && failedSrc !== work.cover;
+
+  return (
+    <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
+      {showImage ? (
+        // 外扩 5% 保证模糊边缘不露出透明空隙
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={work.cover}
+          alt=""
+          aria-hidden
+          draggable={false}
+          referrerPolicy="no-referrer"
+          onError={() => setFailedSrc(work.cover)}
+          style={{
+            position: "absolute",
+            width: "110%",
+            height: "110%",
+            objectFit: "cover",
+            filter: "blur(32px)",
+            opacity: 0.9,
+          }}
+        />
+      ) : null}
+      <div style={{ position: "absolute", inset: 0, background: stage, opacity: 0.55 }} />
+    </div>
+  );
+}
+
 /** 单本作品海报统一画布（默认 3:4，横向票根以 4:3 为基准并允许动态加宽）。 */
 export function SingleFrame({
   p,
@@ -88,8 +131,26 @@ export const TICKET_H_COVER_W = 420;
 /** 横向票根左右两侧的垂直齿孔数量。 */
 export const TICKET_H_SIDE_PUNCHES = 9;
 /** 按排版返回票身宽度。 */
-export function ticketBodyWidth(meta: { ticketVariant?: "classic" | "split" | "horizontal" }): number {
+export function ticketBodyWidth(meta: {
+  ticketVariant?: "classic" | "split" | "horizontal";
+}): number {
   return meta.ticketVariant === "horizontal" ? TICKET_H_W : TICKET_W;
+}
+
+/**
+ * 是否启用氛围衬纸（封面模糊背景）。
+ * 兼容旧数据：legacy ticketVariant "blur"（曾与排版互斥）视为 classic + 模糊开启。
+ */
+export function isBlurStage(meta: { blurStage?: boolean; ticketVariant?: string }): boolean {
+  return meta.blurStage === true || meta.ticketVariant === "blur";
+}
+
+/** 票根排版（归一化）：legacy "blur" 回退为 classic。 */
+export function ticketLayout(meta: { ticketVariant?: string }): "classic" | "split" | "horizontal" {
+  if (meta.ticketVariant === "blur") return "classic";
+  return meta.ticketVariant === "split" || meta.ticketVariant === "horizontal"
+    ? meta.ticketVariant
+    : "classic";
 }
 
 /**
@@ -460,8 +521,8 @@ export function ReviewText({
 
 /** 票根模板画布的基准宽度、内边距与书评基准字号（与各票根模板保持一致）。 */
 const TICKET_LAYOUT = {
-  book_ticket: { width: 780, padX: 70, reviewSize: 30 },
-  film_ticket: { width: 780, padX: 70, reviewSize: 30 },
+  book_ticket: { width: 780, padX: 52, reviewSize: 30 },
+  film_ticket: { width: 780, padX: 52, reviewSize: 30 },
 } as const;
 
 /**
@@ -520,10 +581,10 @@ export function singlePosterHeight(
   // 画布上下留白 76×2 + 票根上下内边距 48+44
   const chrome = 152 + 92;
 
-  // 海报图：经典排版宽度固定 630；上下分栏排版铺满票身宽度（780），
+  // 海报图：经典排版宽度固定 676；上下分栏排版铺满票身宽度（780），
   // 高度按封面原始比例动态变化（估算取常见比例：书籍 0.72 / 电影海报 0.68）
   const split = meta.ticketVariant === "split";
-  const imgH = (horizontal ? TICKET_H_COVER_W : split ? layout.width : 630) / (isFilm ? 0.68 : 0.72);
+  const imgH = (horizontal ? TICKET_H_COVER_W : split ? layout.width : 676) / (isFilm ? 0.68 : 0.72);
 
   // 标题：粗体 58 / 行高 1.25，最多 2 行（年份括号按约 6 字符折算）
   const titleLen = (work.title || "未命名").length + (work.year ? 6 : 0);
@@ -589,8 +650,9 @@ export function singlePosterHeight(
     3,
   );
 
-  // 序号块：分割线 + 序号行
-  const serialH = serial ? 90 : 0;
+  // 序号块：分割线 + 序号行（年度/累计都手动清空时整块不渲染，否则有 serial 就渲染）
+  const mSerial = manualSerial(meta);
+  const serialH = serial && (!mSerial.yearCleared || !mSerial.totalCleared) ? 90 : 0;
 
   // 横向排版：票身高度由右半信息区决定（信息区定宽 638），封面高度与票身一致、宽度按封面比例
   if (horizontal) {
@@ -626,6 +688,8 @@ export function PunchRow({
     <div
       style={{
         position: "absolute",
+        // 与 PunchColumn 一致：压在分栏封面上方，否则封面（position:relative、DOM 靠后）会盖住打孔圆
+        zIndex: 1,
         left: 0,
         right: 0,
         display: "flex",
@@ -759,6 +823,33 @@ export type PosterSerial = {
   allIndex: number;
   allTotal: number;
 };
+
+/**
+ * 手工填写的清单序号状态（meta.serialYear / serialTotal）：
+ * - 非空 → 手工值（year/total），海报展示 formatSerial 后的值；
+ * - undefined（未编辑过）→ 海报回退展示自动计数；
+ * - 编辑过但为空字符串（yearCleared/totalCleared）→ 对应项不展示，也不回退自动计数。
+ */
+export function manualSerial(meta: SingleWorkMeta): {
+  year?: string;
+  total?: string;
+  yearCleared: boolean;
+  totalCleared: boolean;
+} {
+  const year = meta.serialYear?.trim();
+  const total = meta.serialTotal?.trim();
+  return {
+    year: year || undefined,
+    total: total || undefined,
+    yearCleared: meta.serialYear !== undefined && !year,
+    totalCleared: meta.serialTotal !== undefined && !total,
+  };
+}
+
+/** 序号展示格式：纯数字补齐两位（如 1 → 01），非数字原样展示。 */
+export function formatSerial(value: string): string {
+  return /^\d+$/.test(value) ? value.padStart(2, "0") : value;
+}
 
 /** 单本作品海报统一 Props：作品引用 + 扩展信息 + 主题调色板。 */
 export interface SinglePosterProps {

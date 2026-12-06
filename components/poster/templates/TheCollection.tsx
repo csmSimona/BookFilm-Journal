@@ -1,6 +1,6 @@
-import { flattenWorks } from "@/lib/types";
+import { CATEGORY_META, flattenWorks } from "@/lib/types";
 import type { JournalDesign, JournalDoc, Palette, PeriodInfo } from "@/lib/types";
-import { periodLabelCn, periodTitleCn } from "@/lib/period";
+import { periodLabelCn, periodTitleEn } from "@/lib/period";
 import { CN_SERIF, Cover, Frame, Rule, SANS, SERIF, SegmentedText, micro } from "../shared";
 
 interface Props {
@@ -33,6 +33,16 @@ export function TheCollection({ doc, design, palette: p, period }: Props) {
   const offsets =
     design.layout === "a" ? [0, 52, 16, 74, 30, 44, 10, 60] : [0, 0, 0, 0, 0, 0, 0, 0];
 
+  // —— 与经典杂志一致的刊头标题 ——
+  const monthName = periodTitleEn(period);
+  const titleSize = Math.max(
+    40,
+    Math.min(
+      period.isAggregate ? 84 : 108,
+      Math.floor(980 / Math.max(6, monthName.length * 0.62)),
+    ),
+  );
+
   return (
     <Frame p={p}>
       <div
@@ -56,73 +66,83 @@ export function TheCollection({ doc, design, palette: p, period }: Props) {
           flexDirection: "column",
         }}
       >
+        {/* Masthead —— 与经典杂志一致 */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <span style={{ width: 6, height: 6, background: p.accent, display: "inline-block" }} />
-            <span style={micro(p, { color: p.ink, fontSize: 9, letterSpacing: "0.32em" })}>
-              THE COLLECTION
+            <span style={micro(p, { color: p.ink, fontSize: 9, letterSpacing: "0.3em" })}>
+              MONTHLY JOURNAL
             </span>
           </div>
-          <span style={micro(p, { fontSize: 8.5, letterSpacing: "0.3em" })}>
-            {period.en} {period.yearLabel}
+          <span style={micro(p, { fontSize: 8.5, letterSpacing: "0.26em" })}>
+            BOOKS · FILMS · MUSIC
+          </span>
+          <span style={micro(p, { color: p.ink, fontSize: 9, letterSpacing: "0.26em" })}>
+            VOL. {period.volLabel} — {period.yearLabel}
           </span>
         </div>
+        <Rule p={p} style={{ marginTop: 13 }} />
 
+        {/* Month —— 与经典杂志一致的大字月份 + 中文副标题 */}
         <div
           style={{
             display: "flex",
             alignItems: "flex-end",
             justifyContent: "space-between",
-            marginTop: 18,
+            flexWrap: "wrap",
+            gap: 18,
+            marginTop: 24,
           }}
         >
-          <div style={{ maxWidth: 660 }}>
-            <div
+          <div
+            style={{
+              display: "flex",
+              alignItems: "flex-end",
+              flexWrap: "wrap",
+              gap: 22,
+              minWidth: 0,
+            }}
+          >
+            <span
               style={{
-                display: "flex",
-                alignItems: "baseline",
-                flexWrap: "wrap",
-                gap: 14,
+                fontFamily: SERIF,
+                fontSize: titleSize,
+                lineHeight: 0.84,
+                letterSpacing: "-0.035em",
+                color: p.ink,
+                fontWeight: 500,
               }}
             >
-              <span
-                style={{
-                  fontFamily: CN_SERIF,
-                  fontSize: 30,
-                  letterSpacing: "0.26em",
-                  color: p.ink,
-                  lineHeight: 1.35,
-                }}
-              >
-                <SegmentedText text={periodTitleCn(period)} suffix="作品收藏集" />
-              </span>
-            </div>
-            <div
-              style={{
-                ...micro(p, { fontSize: 8.5, letterSpacing: "0.24em" }),
-                marginTop: 10,
-              }}
-            >
-              <SegmentedText text={periodLabelCn(period)} suffix=" · A PERSONAL ARCHIVE" /> —{" "}
-              {String(all.length).padStart(2, "0")} WORKS
-            </div>
+              {monthName}
+            </span>
           </div>
-          {doc.theme ? (
-            <div style={{ textAlign: "right", paddingBottom: 2 }}>
+          <div style={{ textAlign: "right", paddingBottom: 6, maxWidth: 480, marginLeft: "auto" }}>
+            <div
+              style={{
+                fontFamily: CN_SERIF,
+                fontSize: 24,
+                letterSpacing: "0.18em",
+                color: p.ink,
+                lineHeight: 1.4,
+              }}
+            >
+              <SegmentedText text={periodLabelCn(period)} suffix="书影音记录" />
+            </div>
+            {doc.theme ? (
               <div
                 style={{
                   fontFamily: CN_SERIF,
                   fontSize: 15,
-                  letterSpacing: "0.14em",
+                  letterSpacing: "0.12em",
                   color: p.soft,
+                  marginTop: 9,
                   lineHeight: 1.5,
-                  maxWidth: 420,
                 }}
               >
                 「{doc.theme}」
               </div>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
 
         {all.length === 0 ? (
@@ -265,46 +285,76 @@ export function TheCollection({ doc, design, palette: p, period }: Props) {
 
         <div style={{ marginTop: 18, flex: "none" }}>
           <Rule p={p} />
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-end",
-              justifyContent: "flex-end",
-              gap: 36,
-              paddingTop: 16,
-            }}
-          >
-            <div style={{ textAlign: "right", flex: "none" }}>
-              {doc.favorite ? (
-                <>
-                  <div style={micro(p, { fontSize: 7.5, letterSpacing: "0.2em" })}>
-                    FAVORITE — 本期最爱
-                  </div>
-                  <div
+          <div style={{ display: "flex", alignItems: "flex-end", padding: "15px 0 13px" }}>
+            {(
+              [
+                ["books", doc.books.length],
+                ["films", doc.films.length],
+                ["music", doc.music.length],
+              ] as const
+            )
+              .filter(([, value]) => value > 0)
+              .map(([key, value], i) => (
+                <div
+                  key={key}
+                  style={{
+                    flex: "0 0 128px",
+                    display: "flex",
+                    alignItems: "baseline",
+                    gap: 8,
+                    borderLeft: i === 0 ? "none" : `1px solid ${p.line}`,
+                    paddingLeft: i === 0 ? 0 : 22,
+                    marginLeft: i === 0 ? 0 : 22,
+                  }}
+                >
+                  <span
                     style={{
-                      fontFamily: CN_SERIF,
-                      fontSize: 13,
-                      letterSpacing: "0.1em",
+                      fontFamily: SERIF,
+                      fontSize: 40,
+                      lineHeight: 1,
                       color: p.ink,
-                      marginTop: 6,
+                      letterSpacing: "-0.02em",
                     }}
                   >
-                    {doc.favorite}
-                  </div>
-                </>
-              ) : null}
-              <div
-                style={{
-                  fontFamily: SERIF,
-                  fontSize: 9,
-                  letterSpacing: "0.18em",
-                  color: p.soft,
-                  marginTop: 8,
-                }}
-              >
-                VOL. {period.volLabel} / {period.yearLabel}
+                    {String(value).padStart(2, "0")}
+                  </span>
+                  <span>
+                    <span
+                      style={{
+                        display: "block",
+                        fontFamily: CN_SERIF,
+                        fontSize: 11,
+                        color: p.ink,
+                        letterSpacing: "0.18em",
+                      }}
+                    >
+                      {CATEGORY_META[key].cn}
+                    </span>
+                    <span style={micro(p, { fontSize: 7, letterSpacing: "0.18em" })}>
+                      {CATEGORY_META[key].en}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            <div style={{ flex: 1 }} />
+            {doc.favorite ? (
+              <div style={{ textAlign: "right", paddingBottom: 2 }}>
+                <div style={micro(p, { fontSize: 7.5, letterSpacing: "0.2em" })}>
+                  本期最爱 · FAVORITE
+                </div>
+                <div
+                  style={{
+                    fontFamily: CN_SERIF,
+                    fontSize: 14,
+                    color: p.ink,
+                    marginTop: 5,
+                    letterSpacing: "0.08em",
+                  }}
+                >
+                  {doc.favorite}
+                </div>
               </div>
-            </div>
+            ) : null}
           </div>
         </div>
       </div>

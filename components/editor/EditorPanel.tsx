@@ -12,7 +12,7 @@ import {
 } from "@/store/useJournalStore";
 import { parseLaketable } from "@/lib/laketable";
 import type { ImportedEntry } from "@/lib/laketable";
-import { CATEGORY_META, MONTH_CN, flattenWorks } from "@/lib/types";
+import { CATEGORY_META, FAVORITE_SPECIAL_VALUES, MONTH_CN, flattenWorks } from "@/lib/types";
 import type { Category, PeriodMode, Work } from "@/lib/types";
 import { WorkItem } from "./WorkItem";
 import { EditorSelect } from "./EditorSelect";
@@ -259,6 +259,7 @@ function AggregateSummary() {
             onChange={setPeriodFavorite}
             options={[
               { value: "", label: "— 未选择 —" },
+              ...FAVORITE_SPECIAL_VALUES.map((value) => ({ value, label: value })),
               ...works
                 .filter((entry) => entry.work.title)
                 .map((entry) => ({ value: entry.work.title, label: entry.work.title })),
@@ -612,6 +613,7 @@ export function EditorPanel() {
                       onChange={(v) => setMeta({ favorite: v })}
                       options={[
                         { value: "", label: "— 未选择 —" },
+                        ...FAVORITE_SPECIAL_VALUES.map((value) => ({ value, label: value })),
                         ...allWorks
                           .filter((entry) => entry.work.title)
                           .map((entry) => ({

@@ -45,6 +45,11 @@ function gridFor(count: number, layout: JournalDesign["layout"]): Grid {
 
 const n = (v: number) => Math.round(v * 100) / 100;
 
+/** 确定性伪随机（0-1）：同一拼片每次渲染结果一致，避免预览/导出抖动。 */
+function jitter(seed: number) {
+  return ((Math.abs(seed) * 9301 + 49297) % 233280) / 233280;
+}
+
 /**
  * 一条水平边（可正反向遍历）：中段是"细脖子 + 圆头"的拼图凸起。
  * 三段贝塞尔：竖直颈部上行 → 半圆头部（头宽 > 颈宽，形成明显脖子）→ 竖直颈部下行。
@@ -147,6 +152,93 @@ export function PuzzleMonth({ doc, design, palette: p, period }: Props) {
   );
   const seams = seamPaths(grid, edges, filled);
   const pad = tab * 1.15;
+  // 散落拼图：每片带确定性随机偏移与旋转，拼片悬浮散落，不与相邻片严丝合缝
+  const scatter = design.layout === "puzzle-scatter";
+
+  // 散落参数：棋盘式交错给出自然的初始散布，再经下方松弛迭代消除任何潜在重叠
+  const scatterT: { dx: number; dy: number; rot: number; s: number }[] = [];
+  if (scatter) {
+    for (let i = 0; i < filled; i++) {
+      const row = Math.floor(i / grid.columns);
+      const col = i % grid.columns;
+      const sign = (row + col) % 2 === 0 ? 1 : -1;
+      scatterT.push({
+        dx: sign * (0.12 + jitter(i * 3 + 1) * 0.14) * cellW,
+        dy: -sign * (0.1 + jitter(i * 5 + 2) * 0.12) * cellH,
+        rot: n(-sign * (jitter(i * 7 + 3) * 40 - 20)),
+        s: 0.74 + jitter(i * 13 + 7) * 0.12,
+      });
+    }
+  }
+  if (scatter && filled > 1) {
+    const baseX = (i: number) => CANVAS.x + (i % grid.columns) * cellW + cellW / 2 + scatterT[i].dx;
+    const baseY = (i: number) => CANVAS.y + Math.floor(i / grid.columns) * cellH + cellH / 2 + scatterT[i].dy;
+    // 旋转后拼片的轴对齐包围盒半宽/半高：AABB 不相交 ⇒ 拼片形状必不重叠
+    //（拼片 ⊆ 自身格矩形+凸起的外扩矩形，矩形随拼片一起旋转）。
+    // 比「外接圆分离」保守性低得多，拼片可以排得更近、显得更大
+    const halfExt = (i: number, s: number) => {
+      const row = Math.floor(i / grid.columns);
+      const col = i % grid.columns;
+      const w =
+        (cellW +
+          (edges.vertical[row][col] === -1 ? tab * 0.98 : 0) +
+          (edges.vertical[row][col + 1] === 1 ? tab * 0.98 : 0)) * s;
+      const h =
+        (cellH +
+          (edges.horizontal[row][col] === -1 ? tab * 0.98 : 0) +
+          (edges.horizontal[row + 1][col] === 1 ? tab * 0.98 : 0)) * s;
+      const th = (Math.abs(scatterT[i].rot) * Math.PI) / 180;
+      return { hx: (w * Math.cos(th) + h * Math.sin(th)) / 2, hy: (w * Math.sin(th) + h * Math.cos(th)) / 2 };
+    };
+    // 允许略微越出拼图画板，但不得侵入页眉文字（y<296）与页脚（y>1428）
+    const MIN_X = CANVAS.x - 48, MAX_X = CANVAS.x + CANVAS.width + 48;
+    const MIN_Y = 296, MAX_Y = 1428;
+    const GAP = 5;
+    let shrink = 1;
+    let px: number[] = [];
+    let py: number[] = [];
+    for (let attempt = 0; attempt < 8; attempt++) {
+      px = scatterT.map((_, i) => baseX(i));
+      py = scatterT.map((_, i) => baseY(i));
+      const ext = scatterT.map((t, i) => halfExt(i, t.s * shrink));
+      let moved = false;
+      for (let iter = 0; iter < 120; iter++) {
+        moved = false;
+        for (let a = 0; a < filled; a++) {
+          for (let b = a + 1; b < filled; b++) {
+            const ddx = px[b] - px[a];
+            const ddy = py[b] - py[a];
+            const needX = ext[a].hx + ext[b].hx + GAP;
+            const needY = ext[a].hy + ext[b].hy + GAP;
+            const penX = needX - Math.abs(ddx);
+            const penY = needY - Math.abs(ddy);
+            if (penX <= 0 || penY <= 0) continue;
+            moved = true;
+            // 沿穿透量较小的轴推开（AABB 最小穿透轴分离），推过量含 GAP 保证留白
+            if (penX < penY) {
+              const push = ((penX + GAP) / 2) * (ddx >= 0 ? 1 : -1);
+              px[a] -= push; px[b] += push;
+            } else {
+              const push = ((penY + GAP) / 2) * (ddy >= 0 ? 1 : -1);
+              py[a] -= push; py[b] += push;
+            }
+          }
+        }
+        for (let i = 0; i < filled; i++) {
+          px[i] = Math.min(Math.max(px[i], MIN_X + ext[i].hx), MAX_X - ext[i].hx);
+          py[i] = Math.min(Math.max(py[i], MIN_Y + ext[i].hy), MAX_Y - ext[i].hy);
+        }
+        if (!moved) break;
+      }
+      if (!moved) break;
+      shrink *= 0.94; // 画板空间不足时整体缩小一档重试
+    }
+    for (let i = 0; i < filled; i++) {
+      scatterT[i].s = n(scatterT[i].s * shrink);
+      scatterT[i].dx = n(px[i] - (CANVAS.x + (i % grid.columns) * cellW + cellW / 2));
+      scatterT[i].dy = n(py[i] - (CANVAS.y + Math.floor(i / grid.columns) * cellH + cellH / 2));
+    }
+  }
 
   return (
     <div
@@ -182,6 +274,10 @@ export function PuzzleMonth({ doc, design, palette: p, period }: Props) {
           <filter id="puzzle-piece-lift" x="-15%" y="-15%" width="130%" height="130%">
             <feDropShadow dx="0" dy="1" stdDeviation="0.8" floodColor="#3a403a" floodOpacity=".10" />
           </filter>
+          {/* 散落拼片的悬浮投影：更明显，突出「散在桌面上」的层次 */}
+          <filter id="puzzle-scatter-shadow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="7" stdDeviation="6" floodColor="#2b302b" floodOpacity=".22" />
+          </filter>
           {/* 倒角柔化，避免生硬的描边感 */}
           <filter id="puzzle-bevel-soft" x="-10%" y="-10%" width="120%" height="120%">
             <feGaussianBlur stdDeviation="2" />
@@ -198,8 +294,8 @@ export function PuzzleMonth({ doc, design, palette: p, period }: Props) {
           {paths.map((path, i) => <clipPath id={`puzzle-clip-${i}`} key={i}><path d={path} /></clipPath>)}
         </defs>
 
-        {/* 整块拼图的悬浮底座：只在格子全部填满时铺设；有空位时留空区域直接露出海报背景 */}
-        {isFull && (
+        {/* 整块拼图的悬浮底座：只在满格且非散落模式铺设；有空位时留空区域直接露出海报背景 */}
+        {isFull && !scatter && (
           <>
             <rect x={CANVAS.x} y={CANVAS.y + 10} width={CANVAS.width} height={CANVAS.height} fill={p.coverBackground} filter="url(#puzzle-board-shadow)" />
             <rect x={CANVAS.x} y={CANVAS.y + 7} width={CANVAS.width} height={CANVAS.height} fill={p.accent} opacity=".16" />
@@ -207,8 +303,8 @@ export function PuzzleMonth({ doc, design, palette: p, period }: Props) {
           </>
         )}
 
-        {/* 所有拼图块与外轮廓统一裁剪到矩形画板内：最外层边缘绝对笔直 */}
-        <g clipPath="url(#puzzle-board-clip)">
+        {/* 所有拼图块与外轮廓统一裁剪到矩形画板内：最外层边缘绝对笔直；散落模式不裁剪，允许拼片自由浮动 */}
+        <g clipPath={scatter ? undefined : "url(#puzzle-board-clip)"}>
           {paths.map((path, i) => {
             const entry = works[i];
             // 作品数不足时，多余格子直接隐藏，不渲染空白拼片
@@ -219,9 +315,19 @@ export function PuzzleMonth({ doc, design, palette: p, period }: Props) {
             const y = CANVAS.y + row * cellH - pad;
             const w = cellW + pad * 2;
             const h = cellH + pad * 2;
+            const cx = CANVAS.x + col * cellW + cellW / 2;
+            const cy = CANVAS.y + row * cellH + cellH / 2;
+            const t = scatter ? scatterT[i] : undefined;
             return (
-              <g key={entry.work.id}>
-                <g filter="url(#puzzle-piece-lift)">
+              <g
+                key={entry.work.id}
+                transform={
+                  t
+                    ? `translate(${n(t.dx)} ${n(t.dy)}) rotate(${t.rot} ${n(cx)} ${n(cy)}) translate(${n(cx)} ${n(cy)}) scale(${n(t.s)}) translate(${n(-cx)} ${n(-cy)})`
+                    : undefined
+                }
+              >
+                <g filter={scatter ? "url(#puzzle-scatter-shadow)" : "url(#puzzle-piece-lift)"}>
                   <g clipPath={`url(#puzzle-clip-${i})`}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <image href={entry.work.cover} x={x} y={y} width={w} height={h} preserveAspectRatio="xMidYMid slice" />
@@ -239,15 +345,15 @@ export function PuzzleMonth({ doc, design, palette: p, period }: Props) {
             );
           })}
 
-          {/* 接缝：浅浮雕刻线，避免整体发黑 */}
-          <g fill="none" strokeLinejoin="round" strokeLinecap="round">
+          {/* 接缝：浅浮雕刻线，避免整体发黑；散落模式下拼片彼此分离，不需要接缝 */}
+          <g fill="none" strokeLinejoin="round" strokeLinecap="round" display={scatter ? "none" : undefined}>
             {seams.map((d, i) => <path key={`well-${i}`} d={d} transform="translate(0 1.2)" stroke="rgba(30,34,29,.13)" strokeWidth="1.9" />)}
             {seams.map((d, i) => <path key={`light-${i}`} d={d} transform="translate(0 -.8)" stroke="rgba(255,255,255,.46)" strokeWidth="1.1" />)}
             {seams.map((d, i) => <path key={`joint-${i}`} d={d} stroke="rgba(30,34,29,.12)" strokeWidth=".7" />)}
           </g>
 
-          {/* 最外层整齐边框：仅满格时绘制，避免把隐藏的空位也框出来 */}
-          {isFull && (
+          {/* 最外层整齐边框：仅满格且非散落模式时绘制，避免把隐藏的空位也框出来 */}
+          {isFull && !scatter && (
             <>
               <rect x={CANVAS.x + 0.6} y={CANVAS.y + 0.6} width={CANVAS.width - 1.2} height={CANVAS.height - 1.2} fill="none" stroke="rgba(255,255,255,.55)" strokeWidth="1.6" />
               <rect x={CANVAS.x + 2} y={CANVAS.y + 2} width={CANVAS.width - 4} height={CANVAS.height - 4} fill="none" stroke="rgba(26,29,25,.14)" strokeWidth=".8" />

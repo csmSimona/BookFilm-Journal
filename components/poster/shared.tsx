@@ -152,6 +152,7 @@ export function Cover({
             height: "100%",
             objectFit: fit,
             display: "block",
+        // objectPosition: "top",
             ...imgStyle,
           }}
         />

@@ -2,8 +2,11 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  BlurredCoverBackdrop,
   CN_SANS,
   DashedRule,
+  formatSerial,
+  manualSerial,
   PunchColumn,
   PunchRow,
   ReviewText,
@@ -16,6 +19,7 @@ import {
   TICKET_H_SIDE_PUNCHES,
   TearNotch,
   buildTicketMaskImage,
+  isBlurStage,
   singlePosterHeight,
   ticketBodyWidth,
   ticketMaskStyle,
@@ -29,8 +33,8 @@ import {
 
 const TICKET_W = 780; // 票根宽度
 const TICKET_MARGIN = 76; // 上下留白
-const PAD_X = 70;
-const COVER_W = 630; // 封面完整展示，宽度随票身同比放大
+const PAD_X = 52;
+const COVER_W = 676; // 封面完整展示，左右留白与文字边距一致（780 - 676*2/2 = 52）
 
 /**
  * 书籍票根主体（票身）：衬纸画布模式与仅票根模式共用。
@@ -63,6 +67,8 @@ export function BookTicketBody({
       : "开始阅读:";
 
   const authorLine = work.creator ? `${work.creator} 著` : undefined;
+  // 清单序号：手工填写的年度/累计，留空项不展示
+  const mSerial = manualSerial(meta);
   const pubLine = [
     meta.translator ? `${meta.translator} 译` : null,
     meta.publisher ? `${meta.publisher} 出版` : null,
@@ -440,8 +446,8 @@ export function BookTicketBody({
             style={{ marginTop: 26, flex: "none" }}
           />
 
-          {/* 阅读清单序号：分割线 + 年度序号 / 累计序号（无数据时整块不渲染） */}
-          {serial ? (
+          {/* 阅读清单序号：分割线 + 年度 / 累计（手工填写优先；未编辑回退自动计数；手动清空的项不展示） */}
+          {serial && (!mSerial.yearCleared || !mSerial.totalCleared) ? (
             <div style={{ marginTop: 30, flex: "none" }}>
               <DashedRule p={p} />
               <div
@@ -472,50 +478,54 @@ export function BookTicketBody({
                     flex: "none",
                   }}
                 >
-                  <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                    <span
-                      style={{
-                        fontFamily: CN_SANS,
-                        fontSize: 18,
-                        letterSpacing: "0.08em",
-                        color: p.textSecondary,
-                      }}
-                    >
-                      年度
+                  {!mSerial.yearCleared ? (
+                    <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                      <span
+                        style={{
+                          fontFamily: CN_SANS,
+                          fontSize: 18,
+                          letterSpacing: "0.08em",
+                          color: p.textSecondary,
+                        }}
+                      >
+                        年度
+                      </span>
+                      <span
+                        style={{
+                          fontFamily: SERIF,
+                          fontSize: 30,
+                          letterSpacing: "0.04em",
+                          color: p.textPrimary,
+                        }}
+                      >
+                        {mSerial.year ? formatSerial(mSerial.year) : String(serial.index).padStart(2, "0")}
+                      </span>
                     </span>
-                    <span
-                      style={{
-                        fontFamily: SERIF,
-                        fontSize: 30,
-                        letterSpacing: "0.04em",
-                        color: p.textPrimary,
-                      }}
-                    >
-                      {String(serial.index).padStart(2, "0")}
+                  ) : null}
+                  {!mSerial.totalCleared ? (
+                    <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                      <span
+                        style={{
+                          fontFamily: CN_SANS,
+                          fontSize: 18,
+                          letterSpacing: "0.08em",
+                          color: p.textSecondary,
+                        }}
+                      >
+                        累计
+                      </span>
+                      <span
+                        style={{
+                          fontFamily: SERIF,
+                          fontSize: 30,
+                          letterSpacing: "0.04em",
+                          color: p.textPrimary,
+                        }}
+                      >
+                        {mSerial.total ? formatSerial(mSerial.total) : String(serial.allIndex).padStart(2, "0")}
+                      </span>
                     </span>
-                  </span>
-                  <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                    <span
-                      style={{
-                        fontFamily: CN_SANS,
-                        fontSize: 18,
-                        letterSpacing: "0.08em",
-                        color: p.textSecondary,
-                      }}
-                    >
-                      累计
-                    </span>
-                    <span
-                      style={{
-                        fontFamily: SERIF,
-                        fontSize: 30,
-                        letterSpacing: "0.04em",
-                        color: p.textPrimary,
-                      }}
-                    >
-                      {String(serial.allIndex).padStart(2, "0")}
-                    </span>
-                  </span>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -531,6 +541,8 @@ export function BookTicket(props: SinglePosterProps) {
   const stage = ticketStageColor(props.palette);
   const bodyW = ticketBodyWidth(props.meta);
   const horizontal = props.meta.ticketVariant === "horizontal";
+  // 氛围衬纸：画布背景改为封面放大模糊，票根打孔真实透出背景（transparent 复用 mask 挖孔）
+  const blur = isBlurStage(props.meta);
   return (
     <SingleFrame
       p={props.palette}
@@ -538,6 +550,7 @@ export function BookTicket(props: SinglePosterProps) {
       noise={false}
       style={{ background: stage, width: horizontal ? "fit-content" : 1242, minWidth: horizontal ? 1242 : undefined }}
     >
+      {blur ? <BlurredCoverBackdrop work={props.work} stage={stage} /> : null}
       {/* 定位容器：票根在其中垂直居中 */}
       <div
         style={
@@ -562,10 +575,12 @@ export function BookTicket(props: SinglePosterProps) {
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "center",
+                // 模糊背景上给票身加投影，增强「实体票浮于背景」的层次
+                filter: blur ? "drop-shadow(0 18px 40px rgba(0,0,0,0.28))" : undefined,
               }
         }
       >
-        <BookTicketBody {...props} />
+        <BookTicketBody {...props} transparent={blur || undefined} />
       </div>
     </SingleFrame>
   );

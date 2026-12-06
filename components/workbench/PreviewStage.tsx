@@ -38,7 +38,9 @@ export function PreviewStage() {
 
   const totalWorks = doc.books.length + doc.films.length + doc.music.length;
   const layoutOptions = TEMPLATE_META[design.template].layouts.filter((option) => {
-    if (design.template !== "puzzle" || option.id === "puzzle-auto") return true;
+    if (design.template !== "puzzle" && (option.id === "puzzle-auto" || option.id === "puzzle-scatter")) return false;
+    // 拼图模板：自动布局与散落拼图始终显示；NxN 网格选项按作品总数精确匹配
+    if (design.template !== "puzzle" || option.id === "puzzle-auto" || option.id === "puzzle-scatter") return true;
     const [rows, cols] = option.id.split("x").map(Number);
     return rows * cols === totalWorks;
   });
