@@ -1,7 +1,15 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import { Inter, Playfair_Display, Noto_Serif_SC, Noto_Sans_SC } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
+
+/** 手账手写字体：Aa 漫语手写体 */
+const handwriting = localFont({
+  src: "./fonts/AaManYuShouXieTi3.ttf",
+  variable: "--font-hand",
+  display: "swap",
+});
 
 const inter = Inter({
   variable: "--font-inter",
@@ -41,7 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="zh-CN"
-      className={`${inter.variable} ${playfair.variable} ${notoSerifSC.variable} ${notoSansSC.variable} h-full antialiased`}
+      className={`${inter.variable} ${playfair.variable} ${notoSerifSC.variable} ${notoSansSC.variable} ${handwriting.variable} h-full antialiased`}
     >
       <body className="min-h-full">
         {children}

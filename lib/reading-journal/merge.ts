@@ -1,0 +1,132 @@
+import type { JournalDoc, SingleWorkMeta, Work } from "@/lib/types";
+import type { JournalBook } from "./types";
+import { bookYear } from "./paginate";
+import { normalizeDate, doubanLinkFromIsbn } from "./import/normalize";
+
+/**
+ * 数据集成：书影音月度记录（useJournalStore）× 阅读手账导入数据（IndexedDB）。
+ * 通过书名（归一化后）对照：
+ * - 书籍级重复字段（书名/作者/封面/评分/出版社/日期/书评短评）不一致时，以月度记录为准；
+ * - 书摘（notes）永远以阅读手账导入数据为准；
+ * - 仅存在于月度记录的书也会进入手账（无书摘，短评作为书评展示）。
+ */
+
+/** 书名对照键：去空白 + 小写 */
+export function titleKey(title: string): string {
+  return title.replace(/\s+/g, "").toLowerCase();
+}
+
+/** 月度记录 5 分制 → 手账 10 分制（4.5 → 9，5 → 10）；无效值返回 null */
+function ratingTo10(rating: number | undefined | null): number | null {
+  if (rating == null || !Number.isFinite(rating) || rating <= 0) return null;
+  return Math.max(1, Math.min(10, Math.round(rating * 2)));
+}
+
+/**
+ * 读完日期补全年份：laketable 导入的 readEnd 是「MM.DD」格式（无年份），
+ * 直接用作 finishDate 会让 bookYear 解析失败、目录分组与排序错乱。
+ * 「MM.DD」→ 以 docKey（YYYY-MM）补全年月；完整日期透传；其余走 normalizeDate 兜底。
+ */
+function fullFinishDate(readEnd: string | undefined, docKey: string): string {
+  const s = (readEnd ?? "").trim();
+  if (!s) return `${docKey}-01`;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = /^(\d{1,2})[.月/-](\d{1,2})日?$/.exec(s);
+  if (m) {
+    const [, mo, d] = m;
+    // docKey 是「YYYY-MM」，取年份与 readEnd 的月.日拼成完整日期
+    return `${docKey.slice(0, 4)}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}`;
+  }
+  return normalizeDate(s) || `${docKey}-01`;
+}
+
+/** 年份升序（从早到晚），同年按 finishDate 升序；无日期「未分类」由目录侧固定在最后 */
+export function sortBooks(list: JournalBook[]): JournalBook[] {
+  return [...list].sort((a, b) => {
+    const ya = bookYear(a) ?? 0;
+    const yb = bookYear(b) ?? 0;
+    if (ya !== yb) return ya - yb;
+    return (a.finishDate || a.startDate || "").localeCompare(b.finishDate || b.startDate || "");
+  });
+}
+
+/** 从一条月度记录构造手账书籍（无书摘；短评作为书评） */
+function monthlyBookFromWork(work: Work, docKey: string, meta?: SingleWorkMeta): JournalBook {
+  const review = (meta?.review ?? "").trim() || (work.note ?? "").trim();
+  return {
+    id: `monthly-${work.id}`,
+    title: work.title,
+    author: work.creator ?? "",
+    publisher: meta?.publisher ?? "",
+    coverUrl: work.cover ?? "",
+    description: "",
+    // 豆瓣链接：laketable「简介」列自带优先，否则用单本海报 ISBN 生成搜索链接
+    doubanUrl: (work.douban ?? "").trim() || doubanLinkFromIsbn(meta?.isbn),
+    rating: ratingTo10(work.rating),
+    status: "read",
+    startDate: normalizeDate(meta?.readStart ?? "") || "",
+    finishDate: fullFinishDate(meta?.readEnd, docKey),
+    reviewContent: review,
+    notes: [],
+    updatedAt: 0,
+  };
+}
+
+/**
+ * 合并两份书籍数据。
+ * @param imported  阅读手账导入的书（含书摘）
+ * @param docs      月度记录 docs（"YYYY-MM" → JournalDoc）
+ * @param singleMetas 单本海报扩展信息（出版社/起止日期/完整书评），按 work.id 索引
+ */
+export function mergeBooks(
+  imported: JournalBook[],
+  docs: Record<string, JournalDoc>,
+  singleMetas: Record<string, SingleWorkMeta> = {},
+): JournalBook[] {
+  // 月度记录侧：按书名归一化去重，同一本书出现在多个月份时保留最近一条
+  const monthly = new Map<string, { work: Work; docKey: string; meta?: SingleWorkMeta }>();
+  for (const key of Object.keys(docs).sort()) {
+    for (const work of docs[key].books ?? []) {
+      if (!work.title?.trim()) continue;
+      monthly.set(titleKey(work.title), { work, docKey: key, meta: singleMetas[work.id] });
+    }
+  }
+
+  const results: JournalBook[] = [];
+  const matched = new Set<string>();
+
+  for (const book of imported) {
+    const key = titleKey(book.title);
+    const hit = monthly.get(key);
+    if (!hit) {
+      results.push(book);
+      continue;
+    }
+    matched.add(key);
+    const { work, docKey, meta } = hit;
+    // 书籍级字段：月度记录非空即覆盖（以月度记录为准）；书摘保留手账导入数据
+    const monthlyReview = (meta?.review ?? "").trim() || (work.note ?? "").trim();
+    results.push({
+      ...book,
+      title: work.title.trim() || book.title,
+      author: work.creator?.trim() || book.author,
+      coverUrl: work.cover?.trim() || book.coverUrl,
+      publisher: meta?.publisher?.trim() || book.publisher,
+      rating: ratingTo10(work.rating) ?? book.rating,
+      startDate: normalizeDate(meta?.readStart) || book.startDate,
+      finishDate: fullFinishDate(meta?.readEnd, docKey),
+      reviewContent: monthlyReview || book.reviewContent,
+      // 豆瓣链接：导入数据自带 > laketable「简介」列 > ISBN 搜索链接兜底；书摘保留手账导入数据
+      doubanUrl: book.doubanUrl || (work.douban ?? "").trim() || doubanLinkFromIsbn(meta?.isbn),
+      notes: book.notes,
+    });
+  }
+
+  // 仅存在于月度记录的书：作为无书摘的条目进入手账
+  for (const [key, { work, docKey, meta }] of monthly) {
+    if (matched.has(key)) continue;
+    results.push(monthlyBookFromWork(work, docKey, meta));
+  }
+
+  return sortBooks(results);
+}

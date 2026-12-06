@@ -106,6 +106,8 @@ interface JournalStore {
   moveWork: (category: Category, from: number, to: number, key?: string) => void;
   importEntries: (entries: ImportedEntry[]) => ImportStats;
   resetDoc: () => void;
+  /** 清空全部月度记录数据（各月份作品/最爱/单本/年度信息），不可恢复；调用方须先向用户二次确认 */
+  clearAllData: () => void;
   markSaved: () => void;
 
   // Annual setters
@@ -823,6 +825,29 @@ export const useJournalStore = create<JournalStore>()(
           activeKey: key,
           periodMode: "month",
           mode: "monthly",
+          lastSavedAt: null,
+        }));
+      },
+
+      clearAllData: () => {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = now.getMonth() + 1;
+        const key = monthKey(y, m);
+        set(() => ({
+          docs: { [key]: emptyDoc(y, m) },
+          activeKey: key,
+          periodMode: "month",
+          mode: "monthly",
+          quarter: { year: y, quarter: Math.ceil(m / 3) },
+          customKeys: [],
+          periodFavorites: {},
+          monthThemes: {},
+          annualThemes: {},
+          annualMetas: {},
+          singleCategory: "books",
+          singleRef: null,
+          singleMetas: {},
           lastSavedAt: null,
         }));
       },

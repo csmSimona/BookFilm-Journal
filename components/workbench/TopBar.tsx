@@ -96,6 +96,14 @@ export function TopBar({
         >
           主题画廊
         </a>
+        <a
+          href="/reading-journal"
+          target="_blank"
+          rel="noreferrer"
+          className="hidden text-[10px] tracking-[0.14em] text-[#8C8577] transition-colors hover:text-[#252525] lg:block"
+        >
+          阅读手账
+        </a>
         <button
           type="button"
           onClick={onReset}

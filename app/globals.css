@@ -180,3 +180,16 @@
     background: #fff;
   }
 }
+
+/* 数字阅读手账：搜索定位后对命中内容的短暂高亮 */
+@keyframes rj-flash-fade {
+  0% {
+    background-color: rgba(62, 95, 85, 0.18);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+.rj-flash {
+  animation: rj-flash-fade 2s ease-out 0.5s both;
+}

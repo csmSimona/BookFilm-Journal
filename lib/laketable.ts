@@ -123,7 +123,14 @@ export function parseLaketable(text: string): LakeParseResult {
       };
 
       const coverVal = get("封面");
-      const cover = Array.isArray(coverVal) ? String(coverVal[0]?.src ?? "") : "";
+      // 封面列可能是附件数组（取 src）或直接的图片 URL 字符串
+      const coverSrc = Array.isArray(coverVal) ? coverVal[0]?.src : coverVal;
+      const cover =
+        typeof coverSrc === "string"
+          ? coverSrc.trim()
+          : coverSrc && typeof coverSrc === "object" && "src" in coverSrc
+            ? String((coverSrc as { src?: unknown }).src ?? "").trim()
+            : "";
 
       const ratingRaw = get("评分");
       const parsed =
@@ -132,6 +139,16 @@ export function parseLaketable(text: string): LakeParseResult {
           : Math.round(parseFloat(String(ratingRaw)) * 2) / 2;
       const rating =
         parsed !== undefined && Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+
+      // 「简介」列（link 类型）存的是豆瓣链接，值形如 { name, src, icon } 或字符串
+      const linkVal = getByKeyword("简介");
+      const linkSrc = Array.isArray(linkVal) ? linkVal[0]?.src : linkVal;
+      const douban =
+        typeof linkSrc === "string"
+          ? linkSrc.trim()
+          : linkSrc && typeof linkSrc === "object" && "src" in linkSrc
+            ? String((linkSrc as { src?: unknown }).src ?? "").trim()
+            : "";
 
       // 单本海报补充信息：观影日期（MM.DD）、制片国家/地区、类型；书籍读完日期（MM.DD）
       let meta: Partial<SingleWorkMeta> | undefined;
@@ -162,6 +179,7 @@ export function parseLaketable(text: string): LakeParseResult {
           rating,
           note: String(get(fields.note) ?? "").trim(),
           cover,
+          douban,
         },
         meta,
       });

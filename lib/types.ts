@@ -129,6 +129,8 @@ export interface Work {
   rating?: number;
   note: string;
   cover: string;
+  /** 豆瓣链接（laketable「简介」列，link 类型）；仅阅读手账使用，可选不影响其它消费方 */
+  douban?: string;
 }
 
 export interface JournalMeta {

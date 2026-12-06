@@ -496,6 +496,35 @@ function ImportSection() {
   );
 }
 
+/** 危险操作区：清空全部月度记录（含各月份作品、本期最爱、单本/年度信息），需二次确认 */
+function DangerSection() {
+  const clearAllData = useJournalStore((s) => s.clearAllData);
+
+  return (
+    <section className="px-7 pb-6 pt-6">
+      <div className="u-label text-[8px]!">DANGER ZONE — 清除数据</div>
+      <p className="mt-2 text-[10px] leading-relaxed tracking-[0.04em] text-[#AAA295]">
+        删除所有月份的书影记录、本期最爱与单本海报补充信息，操作不可恢复；配色等视觉设置保留。
+      </p>
+      <button
+        type="button"
+        onClick={() => {
+          if (
+            window.confirm(
+              "确定清空书影音月度记录的全部数据吗？\n\n将删除所有月份的书籍/电影/音乐记录、本期最爱与单本海报补充信息，且不可恢复。",
+            )
+          ) {
+            clearAllData();
+          }
+        }}
+        className="mt-3 w-full border border-dashed border-[#D8B7A9] py-3 text-[10px] tracking-[0.16em] text-[#B0553E] transition-colors hover:border-[#B0553E] hover:bg-[#B0553E]/5"
+      >
+        清除全部月度数据
+      </button>
+    </section>
+  );
+}
+
 export function EditorPanel() {
   const doc = useJournalStore(selectActiveDoc);
   const view = useViewDoc();
@@ -646,6 +675,8 @@ export function EditorPanel() {
         )}
 
         <ImportSection />
+
+        <DangerSection />
 
         <div className="px-7 py-5">
           <p className="text-[9.5px] leading-relaxed tracking-[0.06em] text-[#B3AA9A]">
