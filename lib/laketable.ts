@@ -133,12 +133,15 @@ export function parseLaketable(text: string): LakeParseResult {
             : "";
 
       const ratingRaw = get("评分");
-      const parsed =
+      // 「评分」列源数据为 5 分制（0.5 步进），存储体系统一为 10 分制：导入时 ×2
+      const star5 =
         ratingRaw === undefined || ratingRaw === null || ratingRaw === ""
           ? undefined
           : Math.round(parseFloat(String(ratingRaw)) * 2) / 2;
       const rating =
-        parsed !== undefined && Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+        star5 !== undefined && Number.isFinite(star5) && star5 > 0
+          ? Math.max(1, Math.min(10, star5 * 2))
+          : undefined;
 
       // 「简介」列（link 类型）存的是豆瓣链接，值形如 { name, src, icon } 或字符串
       const linkVal = getByKeyword("简介");

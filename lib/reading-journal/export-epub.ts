@@ -1,13 +1,16 @@
 import JSZip from "jszip";
 import type { JournalBook } from "./types";
 import { cleanRichText } from "./text";
+import { effectiveGlyphChar, effectiveMarkerColor, hexToRgba, markerChar, markerDef, type MarkerId, type MarkerSelection } from "./markers";
 
 /**
  * 阅读手账 → EPUB 导出（纯前端）。
  * 结构：一卷书 = 一个章节，排版沿用阅读手账的手写笔记样式：
  * 封面 + 书名（豆瓣链接）+ 虚线信息块（作者/出版社/读完日期/金色星级）
- * + ABOUT/NOTES/REVIEW 分节标题 + 📌书摘 + 想法卡片（浅底墨绿竖线）+ 书评 + END。
- * 手写字体（AaManYuShouXieTi3）以 @font-face 嵌入 EPUB，离线阅读器也能还原样式。
+ * + ABOUT/NOTES/REVIEW 分节标题 + 书摘 + 想法卡片（浅底墨绿竖线）+ 书评 + END。
+ * 书摘/想法标识可配置（符号类：文本徽标/彩色 emoji/几何符号；样式类：斜体/加粗/下划线/荧光底色；或无），见 markers.ts。
+ * 手写字体（AaManYuShouXieTi3）以 @font-face 嵌入 EPUB，支持内嵌字体的阅读器可还原样式
+ * （微信读书等会忽略内嵌字体，属平台限制）。
  */
 
 const ACCENT = "#3E5F55";
@@ -16,7 +19,7 @@ const SOFT = "#858B8C";
 const GOLD = "#E8A93C";
 const REVIEW_BLUE = "#2E5674";
 
-function escapeHtml(s: string): string {
+export function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -25,20 +28,40 @@ function escapeHtml(s: string): string {
 }
 
 /** 10 分制 → 5 星文本（支持半星取整显示） */
-function stars(rating: number | null | undefined): string {
+export function stars(rating: number | null | undefined): string {
   if (rating == null || !Number.isFinite(rating) || rating < 1 || rating > 10) return "";
   const value = Math.round(rating / 2);
   return "★".repeat(Math.max(1, Math.min(5, value))) + "☆".repeat(5 - Math.max(1, Math.min(5, value)));
 }
 
-function shortDate(d: string): string {
+export function shortDate(d: string): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.slice(5).replace("-", ".") : d;
 }
 
-/** 文本 → <p> 段落（\n 分段，保留空行） */
-function paragraphs(text: string, cls: string): string {
-  const paras = text.split("\n");
+/** 文本 → <p> 段落（\n 分段，保留段内空行；去除首尾空白行，避免导出后段首多出空行） */
+export function paragraphs(text: string, cls: string): string {
+  const paras = text.trim().split("\n");
   return paras.map((p) => `<p class="${cls}">${escapeHtml(p) || "&nbsp;"}</p>`).join("\n      ");
+}
+
+/**
+ * 文本 → 首段带图标的 <p> 段落（icon 类标识）。
+ * 图标用内联 span（文本字形）而非 emoji：EPUB 阅读引擎对彩色 emoji 支持极不一致
+ * （微信读书直接丢弃、多数引擎中 emoji 前置于块级 <p> 会独占一行），内联文本标记全平台可靠。
+ * 首尾空白行已去除（导入文本常带前导换行，否则导出后标识/正文前会多出一行空白）。
+ */
+export function iconParagraphs(
+  text: string,
+  cls: string,
+  icon: { cls: string; label: string } | null,
+): string {
+  const paras = text.trim().split("\n");
+  return paras
+    .map((p, i) => {
+      const iconHtml = i === 0 && icon ? `<span class="${icon.cls}">${icon.label}</span>` : "";
+      return `<p class="${cls}">${iconHtml}${escapeHtml(p) || "&nbsp;"}</p>`;
+    })
+    .join("\n      ");
 }
 
 function infoLine(label: string, value: string): string {
@@ -63,7 +86,7 @@ async function fetchCover(url: string): Promise<{ data: ArrayBuffer; ext: string
   }
 }
 
-function chapterXhtml(book: JournalBook, coverPath: string | null): string {
+function chapterXhtml(book: JournalBook, coverPath: string | null, markers: MarkerSelection): string {
   const notes = book.notes.filter((n) => cleanRichText(n.quoteContent).trim() || cleanRichText(n.thoughtContent).trim());
   const date = shortDate(book.finishDate || book.startDate);
   const dateLabel = book.finishDate ? "读完日期" : "开始日期";
@@ -109,10 +132,16 @@ function chapterXhtml(book: JournalBook, coverPath: string | null): string {
       const thought = cleanRichText(note.thoughtContent);
       if (quote.trim()) {
         const pageNo = note.pageNumber ? `<span class="pageno">P.${note.pageNumber}</span>` : "";
-        parts.push(`<blockquote class="quote">📌 ${paragraphs(quote, "q-para")} ${pageNo}</blockquote>`);
+        const qDef = markerDef(markers.quote);
+        const qChar = markers.quote === "glyph" ? effectiveGlyphChar(markers, "quote") : markerChar(qDef, "quote");
+        const qIcon = qDef.mode === "icon" ? { cls: "q-icon", label: qChar } : null;
+        parts.push(`<blockquote class="quote">${iconParagraphs(quote, "q-para", qIcon)}${pageNo}</blockquote>`);
       }
       if (thought.trim()) {
-        parts.push(`<div class="thought"><p>※ ${escapeHtml(thought)}</p></div>`);
+        const tDef = markerDef(markers.thought);
+        const tChar = markers.thought === "glyph" ? effectiveGlyphChar(markers, "thought") : markerChar(tDef, "thought");
+        const tIcon = tDef.mode === "icon" ? { cls: "t-icon", label: tChar } : null;
+        parts.push(`<div class="thought">${iconParagraphs(thought, "t-para", tIcon)}</div>`);
       }
     }
   }
@@ -121,8 +150,10 @@ function chapterXhtml(book: JournalBook, coverPath: string | null): string {
   if (review) {
     parts.push(sectionHeader("REVIEW · 书评"));
     parts.push(paragraphs(review, "review"));
-    parts.push(`<p class="end">· END ·</p>`);
   }
+
+  // 每本书结束都收尾（不论有无书评）
+  parts.push(`<p class="end">· END ·</p>`);
 
   return `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
@@ -159,15 +190,90 @@ function titlePageXhtml(total: number, dateText: string): string {
 </html>`;
 }
 
-const JOURNAL_CSS = (embedFont: boolean) => `
-${embedFont ? `@font-face { font-family: "HandJournal"; src: url("../fonts/hand.ttf") format("truetype"); }` : ""}
+/**
+ * 书摘/想法标识的 EPUB CSS（按所选样式生成）。
+ * - icon  类：生成前置符号 span（q-icon / t-icon）样式
+ * - style 类：不加符号，直接给正文段落加文本样式（斜体/加粗/下划线/荧光底色）
+ * - none：不输出
+ */
+export function markerCss(kind: "quote" | "thought", id: MarkerId, color: string): string {
+  const def = markerDef(id);
+  if (def.mode === "style") {
+    const sel = kind === "quote" ? "blockquote.quote .q-para" : "div.thought p";
+    const body =
+      id === "italic"
+        ? `  font-style: italic;
+  color: ${color};`
+        : id === "bold"
+          ? `  font-weight: 600;
+  color: ${color};`
+          : /* highlight */ `  background: ${hexToRgba(color, 0.22)};
+  border-radius: 2px;`;
+    return `/* ${kind === "quote" ? "书摘" : "想法"}样式标识：${def.label} */
+${sel} {
+${body}
+}`;
+  }
+  if (id === "none") return "";
+  const cls = kind === "quote" ? "q-icon" : "t-icon";
+  const char = markerChar(def, kind);
+  const emojiNote = id === "emoji" ? `\n/* 彩色 emoji 标识（${char}）：部分阅读器（如微信读书）会丢弃彩色 emoji */` : "";
+  // 书摘位置整体大一档（用户偏好：书摘标识更醒目），想法位置保持原尺寸
+  const isQuote = kind === "quote";
+  const body =
+    id === "badge"
+      ? isQuote
+        ? `  display: inline-block;
+  font-size: 0.88em;
+  color: ${color};
+  border: 1px solid ${hexToRgba(color, 0.55)};
+  border-radius: 2px;
+  padding: 0.04em 0.38em;
+  margin-right: 0.45em;
+  letter-spacing: 0.12em;`
+        : `  display: inline-block;
+  font-size: 0.72em;
+  color: #FFFFFF;
+  background: ${hexToRgba(color, 0.85)};
+  border-radius: 2px;
+  padding: 0.02em 0.3em;
+  margin-right: 0.45em;
+  letter-spacing: 0.12em;`
+      : id === "emoji"
+        ? `  font-size: ${isQuote ? "1.15em" : "0.95em"};
+  margin-right: 0.35em;`
+        : id === "glyph"
+          ? `  font-size: ${isQuote ? "1.15em" : "0.95em"};
+  color: ${color};
+  font-weight: 600;
+  margin-right: 0.3em;`
+          : /* dot */ `  font-size: ${isQuote ? "0.78em" : "0.62em"};
+  color: ${color};
+  margin-right: 0.45em;
+  vertical-align: ${isQuote ? "0.12em" : "0.15em"};`;
+  return `span.${cls} {${emojiNote}
+${body}
+}`;
+}
+
+const JOURNAL_CSS = (embedFont: boolean, markers: MarkerSelection) => `
+${embedFont ? `@font-face {
+  font-family: "HandJournal";
+  src: url("../fonts/hand.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+}` : ""}
 body {
   font-family: ${embedFont ? `"HandJournal", ` : ""}Georgia, "Songti SC", serif;
   color: ${INK};
   margin: 0;
   line-height: 1.9;
 }
-section.book { padding: 2.2em 2em; }
+/* 部分阅读引擎会用自带字体覆盖 body，正文容器再声明一次保证内嵌字体生效 */
+section.book {
+  font-family: ${embedFont ? `"HandJournal", ` : ""}Georgia, "Songti SC", serif;
+  padding: 1.6em 1.1em;
+}
 h1 {
   font-size: 1.7em;
   font-weight: 600;
@@ -219,7 +325,16 @@ blockquote.quote {
   color: ${INK};
 }
 blockquote.quote .q-para { margin: 0.45em 0; text-align: justify; }
-blockquote.quote .pageno { font-size: 0.72em; color: ${SOFT}; letter-spacing: 0.1em; }
+blockquote.quote .pageno {
+  display: block;
+  text-align: right;
+  font-size: 0.72em;
+  color: ${SOFT};
+  letter-spacing: 0.1em;
+}
+/* 书摘/想法标识（导出时按所选方案生成；符号类内联于首段避免 emoji 独占一行，样式类直接作用于段落） */
+${markerCss("quote", markers.quote, effectiveMarkerColor(markers, "quote"))}
+${markerCss("thought", markers.thought, effectiveMarkerColor(markers, "thought"))}
 div.thought {
   background: rgba(62, 95, 85, 0.06);
   border-left: 3px solid rgba(62, 95, 85, 0.55);
@@ -238,6 +353,9 @@ p.end {
 section.title-page h1 { font-size: 2.4em; margin-top: 3em; text-align: center; }
 section.title-page .rule { margin: 1.2em 20%; }
 section.title-page p { text-align: center; }
+/* 生成封面：整页铺满 */
+section.cover-page { padding: 0; margin: 0; text-align: center; }
+section.cover-page img { max-width: 100%; max-height: 100%; }
 `;
 
 function navXhtml(titles: { id: string; title: string }[]): string {
@@ -284,6 +402,7 @@ function opfXhtml(
   modified: string,
   items: { id: string; href: string; mediaType: string; properties?: string }[],
   spine: string[],
+  hasCoverMeta = false,
 ): string {
   const manifest = items
     .map(
@@ -299,7 +418,7 @@ function opfXhtml(
     <dc:title>阅读手账</dc:title>
     <dc:creator>阅读手账</dc:creator>
     <dc:language>zh-CN</dc:language>
-    <meta property="dcterms:modified">${modified}</meta>
+    <meta property="dcterms:modified">${modified}</meta>${hasCoverMeta ? `\n    <meta name="cover" content="cover-image"/>` : ""}
   </metadata>
   <manifest>
 ${manifest}
@@ -318,14 +437,150 @@ export interface EpubBuildResult {
 }
 
 /**
+ * Canvas 绘制手账封面 → PNG（书架缩略图 + EPUB 首页）。
+ * 手写字体直接烘进图片（FontFace 加载后绘制），不依赖阅读器字体支持；
+ * Node/无 Canvas 环境返回 null（EPUB 退回无独立封面，仍有效）。
+ */
+async function renderCoverPng(
+  books: JournalBook[],
+  fontData: ArrayBuffer | null,
+  dateText: string,
+): Promise<ArrayBuffer | null> {
+  if (typeof document === "undefined") return null;
+  try {
+    // 手写字体注册到 document.fonts 供 canvas 使用（失败则回退衬线）
+    let handFamily: string | null = null;
+    if (fontData) {
+      try {
+        const face = new FontFace("HandCover", fontData);
+        await face.load();
+        document.fonts.add(face);
+        handFamily = "HandCover";
+      } catch {
+        /* 字体注册失败用衬线 */
+      }
+    }
+    const font = (px: number, weight = 400) =>
+      `${weight} ${px}px ${handFamily ? `"HandCover", ` : ""}Georgia, "Songti SC", serif`;
+
+    const W = 1200;
+    const H = 1800;
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.textAlign = "center";
+
+    // 纸色背景 + 双线框（实线外框 / 虚线内框，手账视觉）
+    ctx.fillStyle = "#FBF9F3";
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(62, 95, 85, 0.75)";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(64, 64, W - 128, H - 128);
+    ctx.strokeStyle = "rgba(62, 95, 85, 0.38)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([12, 10]);
+    ctx.strokeRect(86, 86, W - 172, H - 172);
+    ctx.setLineDash([]);
+
+    // 顶部小标
+    ctx.fillStyle = SOFT;
+    ctx.font = font(34);
+    ctx.fillText("R E A D I N G   J O U R N A L", W / 2, 330);
+    ctx.fillStyle = ACCENT;
+    ctx.font = font(30);
+    ctx.fillText("· ◆ ·", W / 2, 420);
+
+    // 主标题（手写体）
+    ctx.fillStyle = INK;
+    ctx.font = font(196, 600);
+    try {
+      (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = "14px";
+    } catch {
+      /* 旧引擎忽略 */
+    }
+    ctx.fillText("阅读手账", W / 2 + 7, 760);
+    try {
+      (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = "0px";
+    } catch {
+      /* ignore */
+    }
+
+    // 虚线分隔
+    ctx.strokeStyle = "rgba(62, 95, 85, 0.5)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([16, 12]);
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 270, 880);
+    ctx.lineTo(W / 2 + 270, 880);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 年份区间 + 收录数量
+    const yearNums = books
+      .map((b) => Number.parseInt((b.finishDate || b.startDate || "").slice(0, 4), 10))
+      .filter((y) => Number.isFinite(y));
+    const yearLabel =
+      yearNums.length > 0
+        ? yearNums[0] === yearNums[yearNums.length - 1]
+          ? `${yearNums[0]} 年`
+          : `${Math.min(...yearNums)} – ${Math.max(...yearNums)} 年`
+        : "";
+    ctx.fillStyle = ACCENT;
+    ctx.font = font(62);
+    ctx.fillText(yearLabel ? `${yearLabel} · 共 ${books.length} 本` : `共 ${books.length} 本`, W / 2, 1010);
+
+    // 金色星级装饰
+    ctx.fillStyle = GOLD;
+    ctx.font = font(52);
+    ctx.fillText("★   ★   ★   ★   ★", W / 2, 1440);
+
+    // 底部导出日期
+    ctx.fillStyle = SOFT;
+    ctx.font = font(34);
+    ctx.fillText(`导出于 ${dateText}`, W / 2, H - 220);
+
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    return blob ? await blob.arrayBuffer() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 封面页（整页显示生成的封面图） */
+function coverPageXhtml(): string {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN" lang="zh-CN">
+<head>
+  <title>封面</title>
+  <link rel="stylesheet" type="text/css" href="../css/journal.css" />
+</head>
+<body>
+  <section class="book cover-page">
+    <img src="../images/journal-cover.png" alt="阅读手账" />
+  </section>
+</body>
+</html>`;
+}
+
+/**
  * 构建整本阅读手账的 EPUB（EPUB 3，含 nav + NCX 兼容目录）。
  * @param books 已合并排序的书目（mergeBooks 输出，从早到晚）
- * @param options.fontData 手写字体二进制（可 null：不嵌入，回退系统衬线）
+ * @param options.fontData 手写字体二进制（可 null：正文回退系统衬线；封面绘制亦尝试使用）
+ * @param options.embedFont 是否把字体文件打包进 EPUB（封面为图片，字体已烘入，不受此项影响）
+ * @param options.markers 书摘/想法前标识样式（默认文本徽标）
  */
 export async function buildEpub(
   books: JournalBook[],
-  options: { fontData?: ArrayBuffer | null } = {},
+  options: {
+    fontData?: ArrayBuffer | null;
+    embedFont?: boolean;
+    markers?: MarkerSelection;
+  } = {},
 ): Promise<EpubBuildResult> {
+  const markers: MarkerSelection = options.markers ?? { quote: "badge", thought: "badge" };
   const zip = new JSZip();
   const now = new Date();
   const modified = now.toISOString().replace(/\.\d+Z$/, "Z");
@@ -344,10 +599,17 @@ export async function buildEpub(
 </container>`,
   );
 
-  // 手写字体（11MB，可跳过）
-  const embedFont = !!options.fontData;
-  if (options.fontData) {
+  // 手写字体（11MB，按 embedFont 开关决定是否打包；封面绘制不受影响）
+  const embedFont = options.embedFont !== false && !!options.fontData;
+  if (embedFont && options.fontData) {
     zip.file("OEBPS/fonts/hand.ttf", options.fontData);
+  }
+
+  // 手账封面（Canvas 生成；浏览器环境生成 PNG，Node/失败时跳过）
+  const journalCover = await renderCoverPng(books, options.fontData ?? null, dateText);
+  if (journalCover) {
+    zip.file("OEBPS/images/journal-cover.png", journalCover);
+    zip.file("OEBPS/text/cover.xhtml", coverPageXhtml());
   }
 
   // 封面：逐一尝试下载（防盗链失败则降级书名占位）
@@ -373,7 +635,7 @@ export async function buildEpub(
 
   // 章节
   const chapters: EpubBuildResult["chapters"] = [];
-  const spine: string[] = ["title-page"];
+  const spine: string[] = journalCover ? ["cover-page", "title-page"] : ["title-page"];
   const manifest: { id: string; href: string; mediaType: string; properties?: string }[] = [
     { id: "css", href: "css/journal.css", mediaType: "text/css" },
     { id: "title-page", href: "text/title-page.xhtml", mediaType: "application/xhtml+xml" },
@@ -381,15 +643,24 @@ export async function buildEpub(
     { id: "ncx", href: "toc.ncx", mediaType: "application/x-dtbncx+xml" },
     ...coverItems,
   ];
+  if (journalCover) {
+    manifest.unshift({
+      id: "cover-image",
+      href: "images/journal-cover.png",
+      mediaType: "image/png",
+      properties: "cover-image",
+    });
+    manifest.push({ id: "cover-page", href: "text/cover.xhtml", mediaType: "application/xhtml+xml" });
+  }
   if (embedFont) manifest.push({ id: "hand-font", href: "fonts/hand.ttf", mediaType: "font/ttf" });
 
-  zip.file("OEBPS/css/journal.css", JOURNAL_CSS(embedFont));
+  zip.file("OEBPS/css/journal.css", JOURNAL_CSS(embedFont, markers));
   zip.file("OEBPS/text/title-page.xhtml", titlePageXhtml(books.length, dateText));
 
   for (let i = 0; i < books.length; i++) {
     const book = books[i];
     const id = `book-${i}`;
-    zip.file(`OEBPS/text/${id}.xhtml`, chapterXhtml(book, coverPaths[i]));
+    zip.file(`OEBPS/text/${id}.xhtml`, chapterXhtml(book, coverPaths[i], markers));
     spine.push(id);
     manifest.push({ id, href: `text/${id}.xhtml`, mediaType: "application/xhtml+xml" });
     chapters.push({ id, title: book.title || `书 ${i + 1}`, coverEmbedded: !!coverPaths[i] });
@@ -397,13 +668,23 @@ export async function buildEpub(
 
   zip.file("OEBPS/nav.xhtml", navXhtml(chapters.map((c) => ({ id: c.id, title: c.title }))));
   zip.file("OEBPS/toc.ncx", ncxXhtml(uid, chapters.map((c) => ({ id: c.id, title: c.title }))));
-  zip.file("OEBPS/content.opf", opfXhtml(uid, modified, manifest, spine));
+  zip.file("OEBPS/content.opf", opfXhtml(uid, modified, manifest, spine, !!journalCover));
 
   return { zip, chapters };
 }
 
-/** 浏览器端一键导出：构建并触发下载 阅读手账.epub */
-export async function downloadEpub(books: JournalBook[]): Promise<void> {
+/**
+ * 浏览器端一键导出：构建并触发下载 阅读手账.epub。
+ * @param options.embedFont 是否内嵌手写字体（false 时 EPUB 正文回退系统衬线，体积小 ~11MB；
+ *   封面为 Canvas 位图，手写字体直接烘入图片，不受此项影响）
+ * @param options.markers 书摘/想法前标识样式
+ */
+export async function downloadEpub(
+  books: JournalBook[],
+  options: { embedFont?: boolean; markers?: MarkerSelection } = {},
+): Promise<void> {
+  const embedFont = options.embedFont !== false;
+  // 字体始终获取：embedFont 时打包进 EPUB；否则仅用于绘制封面 PNG
   let fontData: ArrayBuffer | null = null;
   try {
     const res = await fetch("/fonts/AaManYuShouXieTi3.ttf", { referrerPolicy: "no-referrer" });
@@ -411,7 +692,7 @@ export async function downloadEpub(books: JournalBook[]): Promise<void> {
   } catch {
     /* 字体获取失败不阻断导出 */
   }
-  const { zip } = await buildEpub(books, { fontData });
+  const { zip } = await buildEpub(books, { fontData, embedFont, markers: options.markers });
   const blob = await zip.generateAsync({ type: "blob", mimeType: "application/epub+zip" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

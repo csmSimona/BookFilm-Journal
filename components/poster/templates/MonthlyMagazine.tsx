@@ -121,7 +121,7 @@ function Hero({ entry, p }: { entry: Entry; p: Palette }) {
           </span>
           <span style={{ fontFamily: SERIF, fontSize: 17, color: p.ink }}>
             {formatRating(entry.work.rating)}
-            <span style={{ fontSize: 9, color: p.soft }}> / 5</span>
+            <span style={{ fontSize: 9, color: p.soft }}> / 10</span>
           </span>
         </div>
         {entry.work.note ? (

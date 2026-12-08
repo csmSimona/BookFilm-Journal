@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useReadingJournalStore } from "@/store/useReadingJournalStore";
+import { useJournalStore } from "@/store/useJournalStore";
 import { parseExcel } from "@/lib/reading-journal/import/parse-excel";
 import { parseJson } from "@/lib/reading-journal/import/parse-json";
 import { normalizeBooks, type RawInput } from "@/lib/reading-journal/import/normalize";
 import { downloadExcelTemplate, downloadJsonTemplate } from "@/lib/reading-journal/import/template";
+import { buildBackfillItems, type BackfillItem } from "@/lib/reading-journal/merge";
 import type { DuplicateStrategy, ImportPreview, ImportStats } from "@/lib/reading-journal/types";
 
 /**
@@ -24,6 +26,18 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const commitImport = useReadingJournalStore((s) => s.commitImport);
   const books = useReadingJournalStore((s) => s.books);
+  /** 月度记录 docs（回填目标；该页已由 ReadingJournalApp 触发水合） */
+  const docs = useJournalStore((s) => s.docs);
+  /** 是否回填月度记录（预览区确认，默认开启） */
+  const [backfillOn, setBackfillOn] = useState(true);
+  /** 回填执行结果（展示在完成页） */
+  const [backfillResult, setBackfillResult] = useState<string | null>(null);
+
+  /** 可回填月度记录的候选书：有读完日期、且月度记录中尚无同书 */
+  const backfillItems = useMemo<BackfillItem[]>(
+    () => (preview ? buildBackfillItems(preview.valid, docs) : []),
+    [preview, docs],
+  );
 
   const reset = useCallback(() => {
     setStep("choose");
@@ -33,6 +47,8 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
     setStats(null);
     setStrategy("skip");
     setKind("excel");
+    setBackfillOn(true);
+    setBackfillResult(null);
   }, []);
 
   const handleClose = useCallback(() => {
@@ -79,8 +95,22 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
     if (!preview) return;
     const result = await commitImport(preview, strategy);
     setStats(result);
+    // 回填月度记录：用户已在预览区确认（backfillOn），按读完日期归档到对应月份
+    if (backfillOn && backfillItems.length > 0) {
+      try {
+        const r = useJournalStore.getState().backfillBooks(backfillItems);
+        setBackfillResult(
+          r.added > 0
+            ? `已回填月度记录 ${r.added} 本（覆盖 ${r.months} 个月份）。`
+            : "月度记录中没有需要回填的书（相关月份已有同书）。",
+        );
+      } catch (err) {
+        console.warn("回填月度记录失败", err);
+        setBackfillResult("回填月度记录失败，请到月度工作台手动导入。");
+      }
+    }
     setStep("result");
-  }, [preview, strategy, commitImport]);
+  }, [preview, strategy, commitImport, backfillOn, backfillItems]);
 
   if (!open) return null;
 
@@ -160,12 +190,22 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
               preview={preview}
               strategy={strategy}
               setStrategy={setStrategy}
+              backfillItems={backfillItems}
+              backfillOn={backfillOn}
+              setBackfillOn={setBackfillOn}
               onConfirm={() => void confirmImport()}
               onCancel={reset}
             />
           )}
 
-          {step === "result" && stats && <ResultStep stats={stats} errors={preview?.errors ?? []} onClose={handleClose} />}
+          {step === "result" && stats && (
+            <ResultStep
+              stats={stats}
+              errors={preview?.errors ?? []}
+              backfillResult={backfillResult}
+              onClose={handleClose}
+            />
+          )}
 
           <input
             ref={fileInputRef}
@@ -294,12 +334,19 @@ function PreviewStep({
   preview,
   strategy,
   setStrategy,
+  backfillItems,
+  backfillOn,
+  setBackfillOn,
   onConfirm,
   onCancel,
 }: {
   preview: ImportPreview;
   strategy: DuplicateStrategy;
   setStrategy: (s: DuplicateStrategy) => void;
+  /** 可回填月度记录的候选书（有读完日期、月度记录中无同书） */
+  backfillItems: BackfillItem[];
+  backfillOn: boolean;
+  setBackfillOn: (v: boolean) => void;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -340,6 +387,25 @@ function PreviewStep({
               </label>
             ))}
           </div>
+        </Section>
+      )}
+
+      {backfillItems.length > 0 && (
+        <Section title={`回填月度记录（${backfillItems.length} 本）—— 请确认`}>
+          <div style={{ fontSize: 11, color: "#3D4446", lineHeight: 1.8, maxHeight: 130, overflowY: "auto" }}>
+            {backfillItems.map((item, i) => (
+              <div key={i}>
+                · 《{item.title}》→ {item.year} 年 {item.month} 月
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: 10, color: "#858B8C", marginTop: 6 }}>
+            按读完日期归入对应月份；月度记录中已有同书（含其他月份）自动跳过；评分自动换算为 5 分制。
+          </div>
+          <label style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 12, color: "#3D4446" }}>
+            <input type="checkbox" checked={backfillOn} onChange={(e) => setBackfillOn(e.target.checked)} />
+            {backfillOn ? "确认回填到月度记录" : "不回填，仅导入阅读手账"}
+          </label>
         </Section>
       )}
 
@@ -386,7 +452,18 @@ function PreviewStep({
   );
 }
 
-function ResultStep({ stats, errors, onClose }: { stats: ImportStats; errors: ImportPreview["errors"]; onClose: () => void }) {
+function ResultStep({
+  stats,
+  errors,
+  backfillResult,
+  onClose,
+}: {
+  stats: ImportStats;
+  errors: ImportPreview["errors"];
+  /** 月度回填执行结果描述；null 表示未执行回填 */
+  backfillResult: string | null;
+  onClose: () => void;
+}) {
   return (
     <div>
       <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
@@ -406,6 +483,9 @@ function ResultStep({ stats, errors, onClose }: { stats: ImportStats; errors: Im
       )}
       <div style={{ fontSize: 12, color: "#3D4446", lineHeight: 2 }}>
         {stats.books > 0 ? "数据已写入本地 IndexedDB，目录已刷新，可以开始阅读了。" : "本次没有书籍写入。"}
+        {backfillResult && (
+          <div style={{ marginTop: 4, color: "#3E5F55" }}>✓ {backfillResult}</div>
+        )}
       </div>
       <div style={{ marginTop: 20, textAlign: "right" }}>
         <button type="button" onClick={onClose} style={primaryBtn}>进入手账</button>

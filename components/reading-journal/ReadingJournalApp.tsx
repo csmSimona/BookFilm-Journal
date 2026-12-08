@@ -1,15 +1,21 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import type { PageFlip } from "page-flip";
 import { useReadingJournalStore } from "@/store/useReadingJournalStore";
 import { useJournalStore } from "@/store/useJournalStore";
 import { paginateAllBooks } from "@/lib/reading-journal/paginate";
 import { mergeBooks } from "@/lib/reading-journal/merge";
 import { downloadEpub } from "@/lib/reading-journal/export-epub";
+import { downloadJournalHtml } from "@/lib/reading-journal/export-html";
+import { normalizeMarkers, type MarkerSelection } from "@/lib/reading-journal/markers";
+import { ExportDialog } from "./ExportDialog";
+import { MarkerPanel } from "./MarkerPanel";
+import { FontPanel, fontOption, type FontChoice } from "./FontPanel";
 import { findPageBySpecId } from "@/lib/reading-journal/types";
 import { NotebookSpread } from "./NotebookSpread";
+import { FLIP_MODE_LABEL, type FlipMode, type PagerController } from "./pager";
 import { TocDrawer } from "./TocDrawer";
 import { ImportDialog } from "./ImportDialog";
 import { SearchPanel } from "./SearchPanel";
@@ -39,20 +45,30 @@ export function ReadingJournalApp() {
   const singleMetas = useJournalStore((s) => s.singleMetas);
   const books = useMemo(() => mergeBooks(importedBooks, docs, singleMetas), [importedBooks, docs, singleMetas]);
 
-  /** EPUB 导出进行中（下载封面/打包较慢，防重复点击） */
+  /** 导出进行中（下载封面/字体/打包较慢，防重复点击） */
   const [exporting, setExporting] = useState(false);
-  const handleExportEpub = useCallback(async () => {
-    if (exporting || books.length === 0) return;
-    setExporting(true);
-    try {
-      await downloadEpub(books);
-    } catch (err) {
-      console.error("EPUB 导出失败", err);
-      window.alert("导出失败，请重试");
-    } finally {
-      setExporting(false);
-    }
-  }, [books, exporting]);
+  /** 导出范围选择弹层 */
+  const [exportOpen, setExportOpen] = useState(false);
+  const handleExport = useCallback(
+    async (selected: typeof books, embedFont = true, markers?: MarkerSelection, format: "epub" | "html" = "epub") => {
+      if (exporting || selected.length === 0) return;
+      setExporting(true);
+      try {
+        if (format === "html") {
+          await downloadJournalHtml(selected, { embedFont, markers });
+        } else {
+          await downloadEpub(selected, { embedFont, markers });
+        }
+        setExportOpen(false);
+      } catch (err) {
+        console.error("导出失败", err);
+        window.alert("导出失败，请重试");
+      } finally {
+        setExporting(false);
+      }
+    },
+    [exporting],
+  );
 
   const [tocOpen, setTocOpen] = useState(true);
   const [importOpen, setImportOpen] = useState(false);
@@ -63,8 +79,29 @@ export function ReadingJournalApp() {
   const [portrait, setPortrait] = useState(false);
   const [currentPage, setCurrentPage] = useState(0);
   const [fit, setFit] = useState({ w: 1100, h: 760 });
-  const flipRef = useRef<PageFlip | null>(null);
+  /** 翻页效果模式（localStorage 持久化） */
+  const [flipMode, setFlipMode] = useState<FlipMode>("book");
+  const flipRef = useRef<PagerController | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  /** 书摘/想法标识样式（应用级配置：笔记本渲染、配置面板与 EPUB 导出共用；localStorage 持久化） */
+  const [markers, setMarkers] = useState<MarkerSelection>(() => {
+    if (typeof window === "undefined") return normalizeMarkers(null);
+    try {
+      return normalizeMarkers(JSON.parse(localStorage.getItem("rj-export-markers") ?? "null"));
+    } catch {
+      return normalizeMarkers(null);
+    }
+  });
+  const [markerPanelOpen, setMarkerPanelOpen] = useState(false);
+
+  // 标识样式变更时持久化
+  useEffect(() => {
+    try {
+      localStorage.setItem("rj-export-markers", JSON.stringify(markers));
+    } catch {
+      /* 存储不可用时静默 */
+    }
+  }, [markers]);
 
   // ── 水合；首次空库载入示例（meta 标记防重复）──
   useEffect(() => {
@@ -84,6 +121,28 @@ export function ReadingJournalApp() {
     apply();
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
+  }, []);
+
+  // ── 翻页效果偏好恢复 ──
+  useEffect(() => {
+    const saved = window.localStorage.getItem("rj-flip-mode");
+    if (saved === "slide" || saved === "cover" || saved === "book") setFlipMode(saved);
+  }, []);
+  const changeFlipMode = useCallback((m: FlipMode) => {
+    setFlipMode(m);
+    window.localStorage.setItem("rj-flip-mode", m);
+  }, []);
+
+  // ── 正文字体偏好（手写体 / 系统字体，localStorage 持久化） ──
+  const [fontChoice, setFontChoice] = useState<FontChoice>("hand");
+  const [fontPanelOpen, setFontPanelOpen] = useState(false);
+  useEffect(() => {
+    const saved = window.localStorage.getItem("rj-font-choice");
+    if (saved) setFontChoice(fontOption(saved).id);
+  }, []);
+  const changeFont = useCallback((id: FontChoice) => {
+    setFontChoice(id);
+    window.localStorage.setItem("rj-font-choice", id);
   }, []);
 
   // ── 整本手账连续装订：所有书页面串联 + 每本书起始页 ──
@@ -126,7 +185,7 @@ export function ReadingJournalApp() {
   );
 
   const handleReady = useCallback(
-    (flip: PageFlip | null) => {
+    (flip: PagerController | null) => {
       flipRef.current = flip;
       if (flip && allPages.length > 0) {
         // 搜索跳转优先于阅读进度（全局 anchor id 反查所在页）
@@ -263,12 +322,66 @@ export function ReadingJournalApp() {
             </span>
           </div>
         )}
+        {/* 翻页效果切换：翻书 / 滑动 / 覆盖 */}
+        <div
+          style={{
+            flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            border: `1px solid ${LINE}`,
+            background: "#FFFFFF",
+          }}
+        >
+          {(["book", "slide", "cover"] as FlipMode[]).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => changeFlipMode(m)}
+              style={{
+                fontSize: 11,
+                letterSpacing: ".06em",
+                padding: portrait ? "5px 8px" : "5px 12px",
+                cursor: "pointer",
+                border: "none",
+                borderRight: m === "book" ? `1px solid ${LINE}` : undefined,
+                color: flipMode === m ? "#FFFFFF" : SOFT,
+                background: flipMode === m ? ACCENT : "transparent",
+                transition: "all .12s ease",
+              }}
+            >
+              {FLIP_MODE_LABEL[m]}
+            </button>
+          ))}
+        </div>
+        {/* 正文字体切换（弹出面板：手写体 / 系统字体） */}
+        <div style={{ flexShrink: 0, position: "relative" }}>
+          <ToolbarButton
+            label={portrait ? "字体" : `字体 · ${fontOption(fontChoice).label}`}
+            onClick={() => setFontPanelOpen((v) => !v)}
+            active={fontPanelOpen}
+          />
+          <FontPanel open={fontPanelOpen} value={fontChoice} onChange={changeFont} onClose={() => setFontPanelOpen(false)} />
+        </div>
+        {/* 书摘/想法标识样式配置（弹出面板，笔记本与导出共用） */}
+        <div style={{ flexShrink: 0, position: "relative" }}>
+          <ToolbarButton
+            label={portrait ? "标识" : "标识样式"}
+            onClick={() => setMarkerPanelOpen((v) => !v)}
+            active={markerPanelOpen}
+          />
+          <MarkerPanel
+            open={markerPanelOpen}
+            markers={markers}
+            onChange={setMarkers}
+            onClose={() => setMarkerPanelOpen(false)}
+          />
+        </div>
         <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
           <ToolbarButton label={portrait ? "⌕" : "搜索"} onClick={() => setSearchOpen(true)} active={searchOpen} />
           <ToolbarButton label={portrait ? "导入" : "导入数据"} onClick={() => setImportOpen(true)} />
           <ToolbarButton
-            label={exporting ? "导出中…" : portrait ? "导出" : "导出 EPUB"}
-            onClick={() => void handleExportEpub()}
+            label={exporting ? "导出中…" : portrait ? "导出" : "导出手账"}
+            onClick={() => setExportOpen(true)}
           />
           <ToolbarButton label={portrait ? "目录" : "目录"} onClick={() => setTocOpen((v) => !v)} active={tocOpen} />
           <ToolbarButton
@@ -323,13 +436,25 @@ export function ReadingJournalApp() {
                 paddingBottom: 10,
               }}
             >
-              <div style={{ height: PAGE_H * scale, display: "flex", alignItems: "center" }}>
+              <div
+                style={
+                  {
+                    height: PAGE_H * scale,
+                    display: "flex",
+                    alignItems: "center",
+                    // 正文字体注入：所有页面组件的 HAND 均引用该变量，切换即时生效
+                    "--rj-body-font": fontOption(fontChoice).stack,
+                  } as CSSProperties
+                }
+              >
                 <div style={{ transform: `scale(${scale})`, transformOrigin: "center", flexShrink: 0 }}>
                   <NotebookSpread
-                    key={`${portrait}:${pagesHash}:${jump?.nonce ?? 0}`}
+                    key={`${portrait}:${pagesHash}:${flipMode}:${jump?.nonce ?? 0}:${markers.quote}:${markers.thought}:${markers.glyphQuote ?? ""}:${markers.glyphThought ?? ""}:${markers.quoteColor ?? ""}:${markers.thoughtColor ?? ""}`}
                     bookMap={bookMap}
                     pages={allPages}
                     portrait={portrait}
+                    mode={flipMode}
+                    markers={markers}
                     initialSpecId={jump?.specId}
                     onFlipEvent={handleFlipEvent}
                     onReady={handleReady}
@@ -347,6 +472,14 @@ export function ReadingJournalApp() {
       </div>
 
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
+      <ExportDialog
+        open={exportOpen}
+        books={books}
+        exporting={exporting}
+        markers={markers}
+        onClose={() => setExportOpen(false)}
+        onExport={(selected, embedFont, fmtMarkers, format) => void handleExport(selected, embedFont, fmtMarkers ?? markers, format)}
+      />
       <SearchPanel open={searchOpen} books={books} onClose={() => setSearchOpen(false)} onJump={handleSearchJump} />
     </div>
   );

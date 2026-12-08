@@ -401,7 +401,7 @@ export function BookTicketBody({
             </div>
           )}
 
-          {/* 评分：五星 + 10 分制数字（数据存 0–5，展示 ×2） */}
+          {/* 评分：五星 + 10 分制数字（存储 1~10，星标按 /2 折算） */}
           <div
             style={{
               marginTop: 32,
@@ -433,7 +433,7 @@ export function BookTicketBody({
                 marginLeft: 6,
               }}
             >
-              {work.rating === undefined ? "—" : (work.rating * 2).toFixed(1)}
+              {work.rating === undefined ? "—" : work.rating.toFixed(1)}
             </span>
           </div>
 

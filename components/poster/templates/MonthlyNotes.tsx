@@ -333,7 +333,7 @@ export function MonthlyNotes({ doc, design, palette: p, period }: Props) {
                         }}
                       >
                         {formatRating(work.rating)}
-                        <span style={{ fontSize: 8, color: p.soft, letterSpacing: "0.08em" }}>/5</span>
+                        <span style={{ fontSize: 8, color: p.soft, letterSpacing: "0.08em" }}>/10</span>
                       </div>
                     ) : null}
                   </div>

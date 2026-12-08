@@ -63,7 +63,7 @@ export interface PageItem {
   quoteLast?: boolean;
   /** note：本块为想法卡片片段（按行跨页拆分） */
   thought?: boolean;
-  /** note：本片段是否想法卡片首段（※ 记号） */
+  /** note：本片段是否想法卡片首段（✍️ 记号） */
   thoughtFirst?: boolean;
   /** 本块是否起始于新页顶（真实跨页断点）——「续上页」标记只在此处渲染 */
   pageBreakBefore?: boolean;

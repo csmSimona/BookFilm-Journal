@@ -191,7 +191,7 @@ export function SingleEditor() {
                   </div>
                 </div>
                 <span className="ml-auto flex-none font-serif text-[13px] tabular-nums text-[#6F675A]">
-                  {single.work.rating ? (single.work.rating * 2).toFixed(1) : "—"}
+                  {single.work.rating ? single.work.rating.toFixed(1) : "—"}
                 </span>
               </div>
 

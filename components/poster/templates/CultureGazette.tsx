@@ -156,7 +156,7 @@ function Article({
             <span style={micro(p, { fontSize: 6, letterSpacing: "0.14em" })}>{meta.en}</span>
             <span style={{ fontFamily: SERIF, fontSize: lead ? 15 : 11, color: p.ink }}>
               {formatRating(entry.work.rating)}
-              <span style={{ fontSize: 7, color: p.soft }}> / 5</span>
+              <span style={{ fontSize: 7, color: p.soft }}> / 10</span>
             </span>
           </div>
         </div>
@@ -412,7 +412,7 @@ export function CultureGazette({ doc, design, palette: p, period }: Props) {
                   <span style={{ fontFamily: SERIF, fontSize: 18, color: p.ink }}>
                     {formatRating(favorite.work.rating)}
                   </span>
-                  <span style={{ fontFamily: SERIF, fontSize: 9, color: p.soft }}>/ 5</span>
+                  <span style={{ fontFamily: SERIF, fontSize: 9, color: p.soft }}>/ 10</span>
                 </div>
               </div>
             </div>

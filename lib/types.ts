@@ -126,6 +126,7 @@ export interface Work {
   title: string;
   creator: string;
   year?: string;
+  /** 个人评分：10 分制（1~10 整数；五星展示按 /2 折算）。 */
   rating?: number;
   note: string;
   cover: string;

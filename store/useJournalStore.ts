@@ -5,6 +5,9 @@ import { cloneDefaultDoc } from "@/lib/demo-data";
 import { paletteFromThemes, safePalette } from "@/lib/theme";
 import { TEMPLATE_META } from "@/lib/palettes";
 import type { ImportedEntry } from "@/lib/laketable";
+import { monthlyIDBStorage } from "@/lib/monthly-db";
+import { titleKey } from "@/lib/reading-journal/merge";
+import type { BackfillItem } from "@/lib/reading-journal/merge";
 import { buildPeriodInfo, buildYearPeriod, mergeDocs, periodSignature, yearKeys } from "@/lib/period";
 import type {
   Category,
@@ -105,6 +108,11 @@ interface JournalStore {
   updateWork: (category: Category, id: string, patch: Partial<Work>, key?: string) => void;
   moveWork: (category: Category, from: number, to: number, key?: string) => void;
   importEntries: (entries: ImportedEntry[]) => ImportStats;
+  /**
+   * 阅读手账导入回填：把 Excel/JSON 导入的书按读完日期写入对应月份。
+   * 同书已在任意月份（titleKey 对照）则跳过；返回 { added, months }。
+   */
+  backfillBooks: (items: BackfillItem[]) => { added: number; months: number };
   resetDoc: () => void;
   /** 清空全部月度记录数据（各月份作品/最爱/单本/年度信息），不可恢复；调用方须先向用户二次确认 */
   clearAllData: () => void;
@@ -445,7 +453,7 @@ function emptyWork(category: Category): Work {
     title: "",
     creator: "",
     year: String(new Date().getFullYear()),
-    rating: category === "music" ? undefined : 4,
+    rating: category === "music" ? undefined : 8,
     note: "",
     cover: "",
   };
@@ -817,6 +825,79 @@ export const useJournalStore = create<JournalStore>()(
         return stats;
       },
 
+      backfillBooks: (items) => {
+        const s = get();
+        const docs = { ...s.docs };
+        const singleMetas = { ...s.singleMetas };
+        const touched = new Set<string>();
+        let added = 0;
+        let latest = -1;
+        let latestKey: string | null = null;
+
+        for (const item of items) {
+          const key = monthKey(item.year, item.month);
+          const k = titleKey(item.title);
+          if (!k) continue;
+          const doc = docs[key] ?? emptyDoc(item.year, item.month);
+          // 该月已有同书（titleKey 对照）则跳过，不覆盖已有记录
+          if (doc.books.some((w) => titleKey(w.title) === k)) continue;
+
+          // 手账 1~10 分 → 直接以 10 分制入库（月度存储体系已统一为 10 分制）
+          const rating =
+            item.rating != null && Number.isFinite(item.rating) && item.rating > 0
+              ? Math.max(1, Math.min(10, Math.round(item.rating)))
+              : undefined;
+          const work: Work = {
+            id: `book-rj-${Date.now()}-${workSeq++}`,
+            title: item.title,
+            creator: item.author,
+            year: "",
+            rating,
+            note: "",
+            cover: item.coverUrl,
+            douban: item.doubanUrl,
+          };
+          docs[key] = { ...doc, books: [...doc.books, work] };
+
+          // 扩展信息写入 singleMetas（与 laketable 导入一致：出版社/起止日期/完整书评）
+          const meta: Partial<SingleWorkMeta> = {};
+          if (item.publisher.trim()) meta.publisher = item.publisher.trim();
+          if (item.startDate) meta.readStart = item.startDate;
+          if (item.finishDate) meta.readEnd = item.finishDate;
+          if (item.review.trim()) meta.review = item.review.trim();
+          if (Object.keys(meta).length) singleMetas[work.id] = meta;
+
+          touched.add(key);
+          added++;
+          const order = item.year * 12 + item.month;
+          if (order > latest) {
+            latest = order;
+            latestKey = key;
+          }
+        }
+
+        if (added === 0) return { added: 0, months: 0 };
+
+        // 新归档月份补全最爱（与 importEntries 同策略：取评分最高作品）
+        for (const key of touched) {
+          const doc = docs[key];
+          if (doc.favorite) continue;
+          const all = [...doc.books, ...doc.films, ...doc.music].filter((w) => w.title);
+          if (!all.length) continue;
+          const best = all.reduce((a, b) => ((b.rating ?? 0) > (a.rating ?? 0) ? b : a), all[0]);
+          docs[key] = { ...doc, favorite: best.title };
+        }
+
+        set({
+          docs,
+          singleMetas,
+          activeKey: latestKey ?? s.activeKey,
+          periodMode: "month",
+          mode: "monthly",
+        });
+        return { added, months: touched.size };
+      },
+
       resetDoc: () => {
         const doc = cloneDefaultDoc();
         const key = monthKey(doc.year, doc.month);
@@ -856,8 +937,10 @@ export const useJournalStore = create<JournalStore>()(
     }),
     {
       name: "monthly-journal.v1",
-      version: 8,
-      storage: createJSONStorage(() => localStorage),
+      version: 9,
+      // 持久化到 IndexedDB（localStorage 5MB 配额会被 base64 封面撑爆；
+      // 首次读取自动从 localStorage 迁移旧数据，见 lib/monthly-db.ts）
+      storage: createJSONStorage(() => monthlyIDBStorage),
       skipHydration: true,
       partialize: (state) => ({
         docs: state.docs,
@@ -903,6 +986,27 @@ export const useJournalStore = create<JournalStore>()(
         /** 旧版 palette id 现已是有效主题，直接透传；未知 id 走兜底。 */
         const mapPalette = (id: string | undefined): PaletteId => safePalette(id).id;
 
+        /** v9：评分存储从 5 分制（0.5 步进）迁移为 10 分制（×2，clamp 1~10）。 */
+        const upgradeRatingScale = (
+          docs: Record<string, JournalDoc> | undefined,
+        ): Record<string, JournalDoc> => {
+          if (!docs) return {};
+          const conv = (w: Work): Work =>
+            typeof w.rating === "number" && w.rating > 0
+              ? { ...w, rating: Math.max(1, Math.min(10, w.rating * 2)) }
+              : w;
+          const out: Record<string, JournalDoc> = {};
+          for (const [k, d] of Object.entries(docs)) {
+            out[k] = {
+              ...d,
+              books: d.books.map(conv),
+              films: d.films.map(conv),
+              music: d.music.map(conv),
+            };
+          }
+          return out;
+        };
+
         const withPeriod = (base: {
           docs: Record<string, JournalDoc>;
           activeKey: string;
@@ -944,7 +1048,7 @@ export const useJournalStore = create<JournalStore>()(
           const key = monthKey(doc.year, doc.month);
           return withAnnual(
             withPeriod({
-              docs: { [key]: doc },
+              docs: upgradeRatingScale({ [key]: doc }),
               activeKey: key,
               design: state?.design ?? DEFAULT_DESIGN,
               lastSavedAt: state?.lastSavedAt ?? null,
@@ -974,7 +1078,7 @@ export const useJournalStore = create<JournalStore>()(
 
         const upgraded = withAnnual(
           withPeriod({
-            docs: base.docs,
+            docs: upgradeRatingScale(base.docs),
             activeKey: base.activeKey,
             design: base.design,
             lastSavedAt: base.lastSavedAt,

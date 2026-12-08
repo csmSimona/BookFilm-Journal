@@ -84,8 +84,9 @@ export function RatingMarks({
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap }}>
       {Array.from({ length: 5 }).map((_, i) => {
-        const filled = value !== undefined && value >= i + 1;
-        const half = value !== undefined && !filled && value > i;
+        // value 为 10 分制：每颗星 2 分，半星按 opacity 弱化
+        const filled = value !== undefined && value >= (i + 1) * 2;
+        const half = value !== undefined && !filled && value > i * 2;
         return (
           <span
             key={i}
@@ -105,9 +106,10 @@ export function RatingMarks({
   );
 }
 
+/** 存储为 10 分制（1~10），直接展示一位小数。 */
 export function formatRating(value?: number) {
   if (!value) return "—";
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  return value.toFixed(1);
 }
 
 export function Cover({

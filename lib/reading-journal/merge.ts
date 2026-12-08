@@ -1,4 +1,5 @@
 import type { JournalDoc, SingleWorkMeta, Work } from "@/lib/types";
+import type { ImportedEntry } from "@/lib/laketable";
 import type { JournalBook } from "./types";
 import { bookYear } from "./paginate";
 import { normalizeDate, doubanLinkFromIsbn } from "./import/normalize";
@@ -17,9 +18,10 @@ export function titleKey(title: string): string {
 }
 
 /** 月度记录 5 分制 → 手账 10 分制（4.5 → 9，5 → 10）；无效值返回 null */
+/** 月度评分已是 10 分制，仅做范围收敛（1~10 取整）。 */
 function ratingTo10(rating: number | undefined | null): number | null {
   if (rating == null || !Number.isFinite(rating) || rating <= 0) return null;
-  return Math.max(1, Math.min(10, Math.round(rating * 2)));
+  return Math.max(1, Math.min(10, Math.round(rating)));
 }
 
 /**
@@ -51,10 +53,15 @@ export function sortBooks(list: JournalBook[]): JournalBook[] {
 }
 
 /** 从一条月度记录构造手账书籍（无书摘；短评作为书评） */
-function monthlyBookFromWork(work: Work, docKey: string, meta?: SingleWorkMeta): JournalBook {
+function monthlyBookFromWork(
+  work: Omit<Work, "id">,
+  docKey: string,
+  meta?: SingleWorkMeta,
+  id = "",
+): JournalBook {
   const review = (meta?.review ?? "").trim() || (work.note ?? "").trim();
   return {
-    id: `monthly-${work.id}`,
+    id: id || `monthly-${work.title}`,
     title: work.title,
     author: work.creator ?? "",
     publisher: meta?.publisher ?? "",
@@ -70,6 +77,76 @@ function monthlyBookFromWork(work: Work, docKey: string, meta?: SingleWorkMeta):
     notes: [],
     updatedAt: 0,
   };
+}
+
+/**
+ * 由一条 .laketable 导入条目构造手账书籍（供「月度导入同步手账库」使用）。
+ * id 取 `monthly-entry-<year>-<month>-<titleKey>`，同一作品跨月重复导入时
+ * 由调用方按 titleKey 去重，不会重复入库。
+ */
+export function journalBookFromMonthlyEntry(entry: ImportedEntry): JournalBook {
+  const docKey = `${entry.year}-${String(entry.month).padStart(2, "0")}`;
+  const key = titleKey(entry.work.title);
+  const id = `monthly-entry-${docKey}-${key || entry.work.title}`;
+  return monthlyBookFromWork(entry.work, docKey, entry.meta, id);
+}
+
+/** 手账导入书籍回填月度记录的候选条目（预览阶段展示，用户确认后写入）。 */
+export interface BackfillItem {
+  year: number;
+  month: number;
+  title: string;
+  author: string;
+  coverUrl: string;
+  doubanUrl: string;
+  /** 手账 1~10 分；null 表示未评分 */
+  rating: number | null;
+  publisher: string;
+  startDate: string;
+  finishDate: string;
+  review: string;
+}
+
+/**
+ * 计算手账导入书籍中可回填月度记录的条目：
+ * - 必须有可识别的读完日期（按年月归档）；
+ * - 月度记录中已存在同书（titleKey 对照，任意月份）则跳过，避免重复；
+ * - 同一文件内重复书名只保留首条。
+ */
+export function buildBackfillItems(
+  valid: JournalBook[],
+  docs: Record<string, JournalDoc>,
+): BackfillItem[] {
+  const monthlyKeys = new Set<string>();
+  for (const doc of Object.values(docs)) {
+    for (const w of doc.books ?? []) {
+      if (w.title?.trim()) monthlyKeys.add(titleKey(w.title));
+    }
+  }
+  const items: BackfillItem[] = [];
+  const seen = new Set<string>();
+  for (const b of valid) {
+    const k = titleKey(b.title);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    if (monthlyKeys.has(k)) continue;
+    const ym = /^(\d{4})-(\d{2})/.exec(b.finishDate);
+    if (!ym) continue;
+    items.push({
+      year: Number(ym[1]),
+      month: Number(ym[2]),
+      title: b.title,
+      author: b.author,
+      coverUrl: b.coverUrl,
+      doubanUrl: b.doubanUrl,
+      rating: b.rating,
+      publisher: b.publisher,
+      startDate: b.startDate,
+      finishDate: b.finishDate,
+      review: b.reviewContent,
+    });
+  }
+  return items;
 }
 
 /**
@@ -125,7 +202,7 @@ export function mergeBooks(
   // 仅存在于月度记录的书：作为无书摘的条目进入手账
   for (const [key, { work, docKey, meta }] of monthly) {
     if (matched.has(key)) continue;
-    results.push(monthlyBookFromWork(work, docKey, meta));
+    results.push(monthlyBookFromWork(work, docKey, meta, `monthly-${work.id}`));
   }
 
   return sortBooks(results);

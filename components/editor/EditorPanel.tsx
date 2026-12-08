@@ -12,6 +12,7 @@ import {
 } from "@/store/useJournalStore";
 import { parseLaketable } from "@/lib/laketable";
 import type { ImportedEntry } from "@/lib/laketable";
+import { useReadingJournalStore } from "@/store/useReadingJournalStore";
 import { CATEGORY_META, FAVORITE_SPECIAL_VALUES, MONTH_CN, flattenWorks } from "@/lib/types";
 import type { Category, PeriodMode, Work } from "@/lib/types";
 import { WorkItem } from "./WorkItem";
@@ -450,10 +451,18 @@ function ImportSection() {
         return;
       }
       const stats = importEntries(all);
+      // 导入互通：书籍条目同步进阅读手账库（已有同书自动跳过、不动书摘）
+      let synced = 0;
+      try {
+        synced = await useReadingJournalStore.getState().syncFromMonthly(all);
+      } catch (err) {
+        console.warn("同步阅读手账库失败", err);
+      }
       setReport(
         `已归档 ${stats.books} 本书、${stats.films} 部影片，覆盖 ${stats.months} 个月份，已跳到最新月份。` +
           (stats.duplicates ? `跳过重复 ${stats.duplicates} 条。` : "") +
-          (skipped ? `另有 ${skipped} 条缺少标题或日期，未导入。` : ""),
+          (skipped ? `另有 ${skipped} 条缺少标题或日期，未导入。` : "") +
+          (synced > 0 ? `其中 ${synced} 本书已同步进阅读手账。` : ""),
       );
     } catch (error) {
       setReport(error instanceof Error ? `导入失败：${error.message}` : "导入失败，请检查文件格式");

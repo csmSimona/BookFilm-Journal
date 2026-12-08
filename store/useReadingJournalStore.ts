@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import { readingJournalDB as db } from "@/lib/reading-journal/db";
-import { sortBooks as importedSortBooks } from "@/lib/reading-journal/merge";
+import {
+  sortBooks as importedSortBooks,
+  journalBookFromMonthlyEntry,
+  titleKey,
+} from "@/lib/reading-journal/merge";
+import type { ImportedEntry } from "@/lib/laketable";
 import type { DuplicateStrategy, ImportPreview, ImportStats, JournalBook } from "@/lib/reading-journal/types";
 
 /**
@@ -22,6 +27,12 @@ interface ReadingJournalState {
   setProgress(bookId: string, page: number): void;
   /** 用户在预览页确认后正式导入；返回导入统计 */
   commitImport(preview: ImportPreview, strategy: DuplicateStrategy): Promise<ImportStats>;
+  /**
+   * 月度 .laketable 导入同步：书籍类条目 upsert 进手账库。
+   * 仅新增库中不存在的书（titleKey 对照）；已有书一律不覆盖（书摘以手账库为准）。
+   * 返回实际新增的书本数。未水合时先自动水合，防止误判空库导致重复写入。
+   */
+  syncFromMonthly(entries: ImportedEntry[]): Promise<number>;
   removeBook(id: string): Promise<void>;
   /** 清空全部数据（书籍/书摘/进度），不可恢复；调用方须先向用户二次确认 */
   clearAll(): Promise<void>;
@@ -105,6 +116,29 @@ export const useReadingJournalStore = create<ReadingJournalState>((set, get) => 
       skipped,
       failed: preview.errors.length,
     };
+  },
+
+  async syncFromMonthly(entries) {
+    // 未水合先水合：主工作台路由上手账 store 可能尚未加载，
+    // 否则空内存态会让 existingKeys 全空、造成重复入库
+    await get().hydrate();
+    const existingKeys = new Set(get().books.map((b) => titleKey(b.title)));
+    const seen = new Set<string>();
+    const toAdd: JournalBook[] = [];
+    for (const entry of entries) {
+      if (entry.category !== "books") continue;
+      const title = entry.work.title?.trim();
+      if (!title) continue;
+      const k = titleKey(title);
+      if (!k || existingKeys.has(k) || seen.has(k)) continue;
+      seen.add(k);
+      toAdd.push({ ...journalBookFromMonthlyEntry(entry), updatedAt: Date.now() });
+    }
+    if (toAdd.length === 0) return 0;
+    await db.putBooks(toAdd);
+    const books = sortBooks(get().books.concat(toAdd));
+    set({ books, currentBookId: get().currentBookId ?? books[0]?.id ?? null });
+    return toAdd.length;
   },
 
   async removeBook(id) {

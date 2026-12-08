@@ -19,13 +19,16 @@ export const ACCENT_SOFT = "rgba(62, 95, 85, 0.08)"; // 强调色的极浅底（
 export const PAGE_BG = "#FFFFFF"; // 内容纸张
 export const SHELL_BG = "#F5F6F8"; // 应用壳层背景
 
-/** 手写字体（正文默认） */
-export const HAND = "var(--font-hand), var(--font-noto-sans-sc), sans-serif";
+/**
+ * 手写字体（正文默认）。
+ * --rj-body-font 由工具栏「字体」选择注入（切换手写体/系统字体），未设置时回退手写链。
+ */
+export const HAND = "var(--rj-body-font, var(--font-hand), var(--font-noto-sans-sc), sans-serif)";
 /** 英文小标（眉标/页码的对比字体） */
 export const SANS_EN = "var(--font-inter), sans-serif";
 
 /**
- * 纸张页容器：所有页面组件的最外层，page-flip 直接接管该节点。
+ * 纸张页容器：所有页面组件的最外层，SimplePager 直接接管该节点。
  * 现代纸张：纯白纸面、书脊侧极轻的内阴影（装订暗示），无复古纹理。
  */
 export function PaperPage({

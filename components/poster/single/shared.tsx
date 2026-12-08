@@ -255,10 +255,10 @@ export function StarRating({
   p: Palette;
   size?: number;
   gap?: number;
-  /** 星标数量：默认 5 星（评分 0–5），票根可用 10 星（评分按比例折算）。 */
+  /** 星标数量：默认 5 星（10 分制每星 2 分），可传其他数量按比例折算。 */
   count?: number;
 }) {
-  const scaled = value === undefined ? undefined : (value / 5) * count;
+  const scaled = value === undefined ? undefined : (value / 10) * count;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap }}>
       {Array.from({ length: count }).map((_, i) => {
@@ -316,9 +316,9 @@ export function RatingBlock({
               letterSpacing: "-0.02em",
             }}
           >
-            {value === undefined ? "—" : Number.isInteger(value) ? value.toFixed(1) : String(value)}
+            {value === undefined ? "—" : value.toFixed(1)}
           </span>
-          <span style={microLabel(p, { fontSize: 9 })}>/ 5.0</span>
+          <span style={microLabel(p, { fontSize: 9 })}>/ 10.0</span>
         </div>
       ) : null}
     </div>

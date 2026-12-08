@@ -126,7 +126,7 @@ export function FilmEditorial({ work, meta, palette: p }: SinglePosterProps) {
                   letterSpacing: "-0.02em",
                 }}
               >
-                {rating === undefined ? "—" : Number.isInteger(rating) ? rating.toFixed(1) : String(rating)}
+                {rating === undefined ? "—" : rating.toFixed(1)}
               </div>
               <div style={{ marginTop: 12 }}>
                 <RatingBlock value={rating} p={p} starSize={18} numeric={false} />

@@ -239,7 +239,7 @@ function fillStream(blocks: StreamElem[]): { pages: PageSpec[]; bookStartPage: R
       offset += take;
       idx++;
     }
-    // 想法卡片：按行拆分跨页续排；首片段带 ※ 与定位锚点
+    // 想法卡片：按行拆分跨页续排；首片段带 ✍️ 与定位锚点
     let ti = 0;
     const thoughtTotal = paraLineCount(el.thoughtParas);
     while (ti < thoughtTotal) {

@@ -12,21 +12,24 @@ const STROKE = "#B4AA97";
 const STROKE_HOVER = "#8A6544";
 
 /**
- * 五星半星评分输入（豆瓣式交互）：
- * - 悬浮到星星左半 = 预览 0.5 步进，右半 = 预览整星，前面的星星同步点亮；
- * - 数字实时显示预览分值（10 分制，与海报一致）；
+ * 五星半星评分输入（豆瓣式交互），存储体系为 10 分制（1~10，每星 2 分）：
+ * - 悬浮到星星左半 = 预览 0.5 星（1 分），右半 = 预览整星（2 分），前面的星星同步点亮；
+ * - 数字实时显示 10 分制分值，与海报一致；
  * - 点击选定，再次点击同一分值取消；移出评分区恢复已选状态。
  */
 export function RatingInput({
   value,
   onChange,
 }: {
+  /** 10 分制存储值（1~10）。 */
   value?: number;
+  /** 回写 10 分制分值；传 undefined 表示取消评分。 */
   onChange: (value: number | undefined) => void;
 }) {
-  // 悬浮预览的分值（undefined 表示未悬浮，展示已选 value）
+  // 悬浮预览的星值（0.5~5，undefined 表示未悬浮，展示已选 value 折算星值）
   const [hover, setHover] = useState<number | undefined>(undefined);
-  const shown = hover ?? value;
+  const starValue = value != null && value > 0 ? value / 2 : undefined;
+  const shown = hover ?? starValue;
   const hovering = hover !== undefined;
 
   return (
@@ -74,7 +77,7 @@ export function RatingInput({
                 onMouseEnter={() => setHover(i + 0.5)}
                 onFocus={() => setHover(i + 0.5)}
                 onBlur={() => setHover(undefined)}
-                onClick={() => onChange(value === i + 0.5 ? undefined : i + 0.5)}
+                onClick={() => onChange(starValue === i + 0.5 ? undefined : (i + 0.5) * 2)}
               />
               <button
                 type="button"
@@ -83,7 +86,7 @@ export function RatingInput({
                 onMouseEnter={() => setHover(i + 1)}
                 onFocus={() => setHover(i + 1)}
                 onBlur={() => setHover(undefined)}
-                onClick={() => onChange(value === i + 1 ? undefined : i + 1)}
+                onClick={() => onChange(starValue === i + 1 ? undefined : (i + 1) * 2)}
               />
             </span>
           );

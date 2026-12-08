@@ -1,14 +1,16 @@
 import { useState } from "react";
 import type { JournalBook } from "@/lib/reading-journal/types";
+import type { MarkerId } from "@/lib/reading-journal/markers";
 import { cleanRichText } from "@/lib/reading-journal/text";
 import { StarRating } from "../StarRating";
+import { MarkerIcon, markerTextStyle } from "../MarkerIcon";
 import { ACCENT, HAND, INK, LINE, SANS_EN, SOFT } from "./shared";
 
 /**
  * 流式内容块（参考手写笔记排版形式）：
  * - InfoHeader  封面左上 + 书名/作者居右 + 日期 + 金色星级（手账首页顶部）
  * - IntroBlock  简介段落（次要色，章首带分割线+小标）
- * - NoteBlock   📌 图钉开头的书摘段落，想法以次要色缀于下方
+ * - NoteBlock   书摘段落（带可配置标识），想法以次要色缀于下方
  * - ReviewBlock 墨色书评正文（与书摘同色），章首带分割线+小标
  */
 
@@ -216,8 +218,8 @@ export function IntroBlock({
 
 /**
  * 书摘块（跨页拆分渲染）：
- * - 书摘片段：quoteFirst 带📌，quoteLast 缀原书页码，真实翻页处的续排片段带「续上页」标记
- * - 想法卡片（thought）：浅底卡片 + 墨绿左竖线，按行跨页拆分，首片段带 ※
+ * - 书摘片段：quoteFirst 带「书摘标识」（样式可配置），quoteLast 缀原书页码，真实翻页处的续排片段带「续上页」标记
+ * - 想法卡片（thought）：浅底卡片 + 墨绿左竖线，按行跨页拆分，首片段带「想法标识」
  * 首条带分割线 + 小标（标题旁展示书摘总数量）。
  */
 export function NoteBlock({
@@ -231,6 +233,12 @@ export function NoteBlock({
   sectionStart,
   noteCount,
   highlight,
+  quoteMarker = "badge",
+  thoughtMarker = "badge",
+  quoteGlyphChar,
+  thoughtGlyphChar,
+  quoteMarkerColor,
+  thoughtMarkerColor,
 }: {
   text: string;
   quoteFirst?: boolean;
@@ -242,13 +250,25 @@ export function NoteBlock({
   sectionStart?: boolean;
   noteCount?: number;
   highlight?: boolean;
+  /** 书摘前标识样式（应用级配置，与导出共用） */
+  quoteMarker?: MarkerId;
+  /** 想法前标识样式 */
+  thoughtMarker?: MarkerId;
+  /** 经典符号方案下书摘位置的自选符号 */
+  quoteGlyphChar?: string;
+  /** 经典符号方案下想法位置的自选符号 */
+  thoughtGlyphChar?: string;
+  /** 书摘标识自选颜色（缺省墨绿） */
+  quoteMarkerColor?: string;
+  /** 想法标识自选颜色（缺省墨绿） */
+  thoughtMarkerColor?: string;
 }) {
   return (
     <div className={highlight ? "rj-flash" : undefined}>
       {sectionStart && <SectionStart label={`NOTES · 书摘（${noteCount ?? 0}）`} />}
 
       {thought ? (
-        /* 想法卡片片段：每片段独立成卡（跨页拆分），首片段带 ※ */
+        /* 想法卡片片段：每片段独立成卡（跨页拆分），首片段带 ✍️ */
         <>
           {!thoughtFirst && pageBreakBefore && <ContinueMarker />}
           <div
@@ -269,9 +289,12 @@ export function NoteBlock({
                 color: ACCENT,
                 whiteSpace: "pre-line",
                 textAlign: "justify",
+                ...markerTextStyle(thoughtMarker, thoughtMarkerColor),
               }}
             >
-              {thoughtFirst && <span style={{ color: ACCENT, marginRight: 8 }}>✍️</span>}
+              {thoughtFirst && (
+                <MarkerIcon id={thoughtMarker} kind="thought" glyphChar={thoughtGlyphChar} color={thoughtMarkerColor} />
+              )}
               {text}
             </p>
           </div>
@@ -289,9 +312,12 @@ export function NoteBlock({
               color: INK,
               whiteSpace: "pre-line",
               textAlign: "justify",
+              ...markerTextStyle(quoteMarker, quoteMarkerColor),
             }}
           >
-            {quoteFirst && <span style={{ marginRight: 8 }}>📌</span>}
+            {quoteFirst && (
+              <MarkerIcon id={quoteMarker} kind="quote" glyphChar={quoteGlyphChar} color={quoteMarkerColor} />
+            )}
             {text}
             {quoteLast && pageNumber != null && (
               <span
@@ -302,6 +328,10 @@ export function NoteBlock({
                   marginLeft: 8,
                   whiteSpace: "nowrap",
                   fontFamily: SANS_EN,
+                  /* 页码不随样式类标识继承斜体/加粗/下划线 */
+                  fontStyle: "normal",
+                  fontWeight: 400,
+                  textDecoration: "none",
                 }}
               >
                 （P.{pageNumber}）

@@ -571,7 +571,7 @@ export function MonthlyEdition({ doc, design, palette: p, period }: Props) {
                         <span style={{ fontFamily: SERIF, fontSize: 17, color: p.ink }}>
                           {formatRating(entry.work.rating)}
                         </span>
-                        <span style={micro(p, { fontSize: 7.5 })}>/ 5</span>
+                        <span style={micro(p, { fontSize: 7.5 })}>/ 10</span>
                       </div>
                     ) : null}
                     {entry.work.note ? (

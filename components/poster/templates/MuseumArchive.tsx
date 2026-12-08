@@ -404,7 +404,7 @@ export function MuseumArchive({ doc, design, palette: p, period }: Props) {
                               {formatRating(entry.work.rating)}
                             </div>
                             <div style={micro(p, { fontSize: 6, letterSpacing: "0.14em" })}>
-                              / 5
+                              / 10
                             </div>
                           </div>
                         </div>
