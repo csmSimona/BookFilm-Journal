@@ -18,6 +18,7 @@ export function ExportDialog({
   books,
   exporting,
   markers,
+  variant = "journal",
   onClose,
   onExport,
 }: {
@@ -26,14 +27,17 @@ export function ExportDialog({
   exporting: boolean;
   /** 书摘/想法标识样式（应用级配置，来自工具栏面板） */
   markers: MarkerSelection;
+  /** journal：导出可阅读文件（EPUB/HTML）；data：导出模板格式数据（Excel/JSON） */
+  variant?: "journal" | "data";
   onClose: () => void;
   onExport: (
     selected: JournalBook[],
     embedFont: boolean,
     markers: MarkerSelection,
-    format: "epub" | "html",
+    format: "epub" | "html" | "excel" | "json",
   ) => void;
 }) {
+  const isData = variant === "data";
   const [mode, setMode] = useState<"all" | "year" | "books">("all");
   /** 是否内嵌手写字体进导出文件（false 时回退系统衬线，体积小 ~11MB） */
   const [embedFont, setEmbedFont] = useState(true);
@@ -155,7 +159,9 @@ export function ExportDialog({
       >
         {/* 头部 */}
         <div style={{ padding: "18px 24px 14px", borderBottom: `1px solid ${LINE}` }}>
-          <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: ".08em" }}>导出手账</div>
+          <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: ".08em" }}>
+            {isData ? "导出数据" : "导出手账"}
+          </div>
           <div
             style={{
               fontSize: 11,
@@ -167,7 +173,11 @@ export function ExportDialog({
               gap: 5,
             }}
           >
-            <span>选择要装订进文件的书目；EPUB 供阅读器阅读，HTML 可在浏览器直接打开并搜索</span>
+            <span>
+              {isData
+                ? "按导入模板格式导出书目与书摘数据，可通过「导入数据」向导导回"
+                : "选择要装订进文件的书目；EPUB 供阅读器阅读，HTML 可在浏览器直接打开并搜索"}
+            </span>
           </div>
         </div>
 
@@ -399,6 +409,8 @@ export function ExportDialog({
             <span style={{ fontSize: 12, color: SOFT, letterSpacing: ".04em" }}>
               已选 {selected.length} / {books.length} 本
             </span>
+            {!isData && (
+              <>
             {/* 手写字体开关 */}
             <label
               style={{
@@ -483,8 +495,19 @@ export function ExportDialog({
                 </span>
               )}
             </span>
+            </>
+            )}
           </div>
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+          {/* 底部：取消 + 当前模式的导出按钮 */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 16,
+              flexWrap: "wrap",
+            }}
+          >
             <button
               type="button"
               onClick={onClose}
@@ -501,38 +524,79 @@ export function ExportDialog({
             >
               取消
             </button>
-            <button
-              type="button"
-              onClick={() => onExport(selected, embedFont, markers, "html")}
-              disabled={selected.length === 0 || exporting}
-              style={{
-                fontSize: 12,
-                letterSpacing: ".1em",
-                color: selected.length === 0 || exporting ? "#B9BFBE" : ACCENT,
-                background: "#FFFFFF",
-                border: `1px solid ${selected.length === 0 || exporting ? "#C4CBC9" : ACCENT}`,
-                padding: "8px 22px",
-                cursor: selected.length === 0 || exporting ? "default" : "pointer",
-              }}
-            >
-              {exporting ? "导出中…" : "导出 HTML"}
-            </button>
-            <button
-              type="button"
-              onClick={() => onExport(selected, embedFont, markers, "epub")}
-              disabled={selected.length === 0 || exporting}
-              style={{
-                fontSize: 12,
-                letterSpacing: ".1em",
-                color: "#FFFFFF",
-                background: selected.length === 0 ? "#B9BFBE" : ACCENT,
-                border: "none",
-                padding: "8px 22px",
-                cursor: selected.length === 0 || exporting ? "default" : "pointer",
-              }}
-            >
-              {exporting ? "导出中…" : "导出 EPUB"}
-            </button>
+            {isData ? (
+              /* 数据备份：按导入模板格式导出（可往返导入，与排版无关） */
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => onExport(selected, embedFont, markers, "excel")}
+                  disabled={selected.length === 0 || exporting}
+                  style={{
+                    fontSize: 12,
+                    letterSpacing: ".1em",
+                    color: selected.length === 0 || exporting ? "#8A9491" : "#3D4446",
+                    background: "#FFFFFF",
+                    border: `1px dashed ${selected.length === 0 || exporting ? "#C4CBC9" : "#9FAAA7"}`,
+                    padding: "8px 22px",
+                    cursor: selected.length === 0 || exporting ? "default" : "pointer",
+                  }}
+                >
+                  {exporting ? "导出中…" : "导出 Excel"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onExport(selected, embedFont, markers, "json")}
+                  disabled={selected.length === 0 || exporting}
+                  style={{
+                    fontSize: 12,
+                    letterSpacing: ".1em",
+                    color: selected.length === 0 || exporting ? "#8A9491" : "#3D4446",
+                    background: "#FFFFFF",
+                    border: `1px dashed ${selected.length === 0 || exporting ? "#C4CBC9" : "#9FAAA7"}`,
+                    padding: "8px 22px",
+                    cursor: selected.length === 0 || exporting ? "default" : "pointer",
+                  }}
+                >
+                  {exporting ? "导出中…" : "导出 JSON"}
+                </button>
+              </div>
+            ) : (
+              /* 阅读文件：装订成可阅读的文件（受内嵌字体开关影响） */
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => onExport(selected, embedFont, markers, "html")}
+                  disabled={selected.length === 0 || exporting}
+                  style={{
+                    fontSize: 12,
+                    letterSpacing: ".1em",
+                    color: selected.length === 0 || exporting ? "#B9BFBE" : ACCENT,
+                    background: "#FFFFFF",
+                    border: `1px solid ${selected.length === 0 || exporting ? "#C4CBC9" : ACCENT}`,
+                    padding: "8px 22px",
+                    cursor: selected.length === 0 || exporting ? "default" : "pointer",
+                  }}
+                >
+                  {exporting ? "导出中…" : "导出 HTML"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onExport(selected, embedFont, markers, "epub")}
+                  disabled={selected.length === 0 || exporting}
+                  style={{
+                    fontSize: 12,
+                    letterSpacing: ".1em",
+                    color: "#FFFFFF",
+                    background: selected.length === 0 ? "#B9BFBE" : ACCENT,
+                    border: "none",
+                    padding: "8px 22px",
+                    cursor: selected.length === 0 || exporting ? "default" : "pointer",
+                  }}
+                >
+                  {exporting ? "导出中…" : "导出 EPUB"}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

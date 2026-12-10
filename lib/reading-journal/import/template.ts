@@ -2,11 +2,12 @@ import * as XLSX from "xlsx";
 
 /** 模板下载：xlsx 模板（Books + Notes 双 Sheet）与 JSON 示例文件 */
 
-const BOOK_COLUMNS = [
+/** Books / Notes 工作表列（导入模板与数据导出共用，保证往返一致） */
+export const BOOK_COLUMNS = [
   "id", "title", "author", "publisher", "coverUrl", "description", "doubanUrl",
   "rating", "status", "startDate", "finishDate", "reviewContent",
 ];
-const NOTE_COLUMNS = ["id", "bookId", "quoteContent", "pageNumber", "thoughtContent", "createdAt"];
+export const NOTE_COLUMNS = ["id", "bookId", "quoteContent", "pageNumber", "thoughtContent", "createdAt"];
 
 const TEMPLATE_BOOKS = [
   {

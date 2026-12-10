@@ -9,6 +9,7 @@ import { paginateAllBooks } from "@/lib/reading-journal/paginate";
 import { mergeBooks } from "@/lib/reading-journal/merge";
 import { downloadEpub } from "@/lib/reading-journal/export-epub";
 import { downloadJournalHtml } from "@/lib/reading-journal/export-html";
+import { downloadBooksExcel, downloadBooksJson } from "@/lib/reading-journal/export-data";
 import { normalizeMarkers, type MarkerSelection } from "@/lib/reading-journal/markers";
 import { ExportDialog } from "./ExportDialog";
 import { MarkerPanel } from "./MarkerPanel";
@@ -49,13 +50,24 @@ export function ReadingJournalApp() {
   const [exporting, setExporting] = useState(false);
   /** 导出范围选择弹层 */
   const [exportOpen, setExportOpen] = useState(false);
+  /** 导出弹层模式：journal 手账文件（EPUB/HTML）· data 模板数据（Excel/JSON） */
+  const [exportVariant, setExportVariant] = useState<"journal" | "data">("journal");
   const handleExport = useCallback(
-    async (selected: typeof books, embedFont = true, markers?: MarkerSelection, format: "epub" | "html" = "epub") => {
+    async (
+      selected: typeof books,
+      embedFont = true,
+      markers?: MarkerSelection,
+      format: "epub" | "html" | "excel" | "json" = "epub",
+    ) => {
       if (exporting || selected.length === 0) return;
       setExporting(true);
       try {
         if (format === "html") {
           await downloadJournalHtml(selected, { embedFont, markers });
+        } else if (format === "excel") {
+          downloadBooksExcel(selected);
+        } else if (format === "json") {
+          downloadBooksJson(selected);
         } else {
           await downloadEpub(selected, { embedFont, markers });
         }
@@ -380,8 +392,18 @@ export function ReadingJournalApp() {
           <ToolbarButton label={portrait ? "⌕" : "搜索"} onClick={() => setSearchOpen(true)} active={searchOpen} />
           <ToolbarButton label={portrait ? "导入" : "导入数据"} onClick={() => setImportOpen(true)} />
           <ToolbarButton
-            label={exporting ? "导出中…" : portrait ? "导出" : "导出手账"}
-            onClick={() => setExportOpen(true)}
+            label={exporting ? "导出中…" : portrait ? "手账" : "导出手账"}
+            onClick={() => {
+              setExportVariant("journal");
+              setExportOpen(true);
+            }}
+          />
+          <ToolbarButton
+            label={portrait ? "数据" : "导出数据"}
+            onClick={() => {
+              setExportVariant("data");
+              setExportOpen(true);
+            }}
           />
           <ToolbarButton label={portrait ? "目录" : "目录"} onClick={() => setTocOpen((v) => !v)} active={tocOpen} />
           <ToolbarButton
@@ -477,6 +499,7 @@ export function ReadingJournalApp() {
         books={books}
         exporting={exporting}
         markers={markers}
+        variant={exportVariant}
         onClose={() => setExportOpen(false)}
         onExport={(selected, embedFont, fmtMarkers, format) => void handleExport(selected, embedFont, fmtMarkers ?? markers, format)}
       />
