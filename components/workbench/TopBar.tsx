@@ -73,6 +73,14 @@ export function TopBar({
           >
             单本作品
           </button>
+          <span className="h-3 w-px bg-[#D8D1C2]" />
+          <button
+            type="button"
+            onClick={() => setMode("import")}
+            className={cnTab(mode === "import")}
+          >
+            导入数据
+          </button>
           {mode === "annual" ? (
             <EditorSelect
               value={String(annualYear ?? new Date().getFullYear())}

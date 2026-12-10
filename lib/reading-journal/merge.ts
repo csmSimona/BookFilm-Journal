@@ -149,6 +149,34 @@ export function buildBackfillItems(
   return items;
 }
 
+/** 书摘内容键：原文 + 想法去空格，用于合并时的去重对照 */
+function noteContentKey(note: { quoteContent: string; thoughtContent: string }): string {
+  return `${note.quoteContent.replace(/\s+/g, "")}|${note.thoughtContent.replace(/\s+/g, "")}`;
+}
+
+/**
+ * 合并重复书：保留库中已有记录（id / 书名 / 已有书摘不动），
+ * 已有为空的字段用导入数据补齐（不覆盖已填内容），书摘按「原文+想法」内容去重后并入。
+ */
+export function mergeJournalBook(existing: JournalBook, incoming: JournalBook): JournalBook {
+  const seen = new Set(existing.notes.map(noteContentKey));
+  const addedNotes = incoming.notes.filter((n) => !seen.has(noteContentKey(n)));
+  return {
+    ...existing,
+    author: existing.author || incoming.author,
+    publisher: existing.publisher || incoming.publisher,
+    coverUrl: existing.coverUrl || incoming.coverUrl,
+    description: existing.description || incoming.description,
+    doubanUrl: existing.doubanUrl || incoming.doubanUrl,
+    rating: existing.rating ?? incoming.rating,
+    status: existing.status || incoming.status,
+    startDate: existing.startDate || incoming.startDate,
+    finishDate: existing.finishDate || incoming.finishDate,
+    reviewContent: existing.reviewContent || incoming.reviewContent,
+    notes: addedNotes.length ? [...existing.notes, ...addedNotes] : existing.notes,
+  };
+}
+
 /**
  * 合并两份书籍数据。
  * @param imported  阅读手账导入的书（含书摘）

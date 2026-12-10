@@ -73,7 +73,8 @@ interface JournalStore {
   lastSavedAt: number | null;
 
   // === Annual mode ===
-  mode: "monthly" | "annual" | "single";
+  /** monthly 月度编辑 / annual 年度回顾 / single 单本作品 / import 数据管理 */
+  mode: "monthly" | "annual" | "single" | "import";
   annualYear: number;
   /** Per-year overrides for the annual poster theme/summary/favorite + keywords. */
   annualMetas: Record<string, AnnualMeta>;
@@ -119,7 +120,7 @@ interface JournalStore {
   markSaved: () => void;
 
   // Annual setters
-  setMode: (mode: "monthly" | "annual" | "single") => void;
+  setMode: (mode: "monthly" | "annual" | "single" | "import") => void;
   setAnnualYear: (year: number) => void;
   setAnnualMeta: (patch: Partial<AnnualMeta>, year?: number) => void;
 
@@ -320,7 +321,7 @@ export function useActivePalette(): Palette {
   const customThemes = useJournalStore((s) => s.customThemes);
   const id = useMemo(
     () =>
-      mode === "single"
+      mode === "single" || mode === "import"
         ? safePalette(design.palette).id
         : resolveThemeId({ mode, design, activeKey, annualYear, monthThemes, annualThemes }),
     [mode, design, activeKey, annualYear, monthThemes, annualThemes],
@@ -792,6 +793,22 @@ export const useJournalStore = create<JournalStore>()(
           if (existing) {
             stats.duplicates++;
             applyMeta(existing.id); // 已导入过的记录也回填缺失的补充信息
+            // 信息合并：已有记录为空的字段用导入数据补齐（不覆盖已填内容）
+            const patch: Partial<Work> = {};
+            const prevRec = existing as unknown as Record<string, unknown>;
+            for (const [k, v] of Object.entries(entry.work)) {
+              if (k === "id") continue;
+              const pv = prevRec[k];
+              if ((pv === undefined || pv === null || pv === "") && v !== undefined && v !== null && v !== "") {
+                (patch as Record<string, unknown>)[k] = v;
+              }
+            }
+            if (Object.keys(patch).length) {
+              docs[key] = {
+                ...doc,
+                [entry.category]: list.map((w) => (w.id === existing.id ? { ...w, ...patch } : w)),
+              };
+            }
             continue;
           }
           const work: Work = {

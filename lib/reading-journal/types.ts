@@ -109,7 +109,7 @@ export interface ImportPreview {
 }
 
 /** 重复数据处理策略 */
-export type DuplicateStrategy = "skip" | "update" | "cancel";
+export type DuplicateStrategy = "skip" | "update" | "merge" | "cancel";
 
 /** 导入完成统计 */
 export interface ImportStats {

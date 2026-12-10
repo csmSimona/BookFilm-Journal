@@ -19,7 +19,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
   const [fileName, setFileName] = useState("");
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
-  const [strategy, setStrategy] = useState<DuplicateStrategy>("skip");
+  const [strategy, setStrategy] = useState<DuplicateStrategy>("merge");
   const [stats, setStats] = useState<ImportStats | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [kind, setKind] = useState<"excel" | "json">("excel");
@@ -82,7 +82,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
           return;
         }
         setPreview(normalizeBooks(raw, books));
-        setStrategy(books.length > 0 ? "skip" : "skip");
+        setStrategy("merge");
         setStep("preview");
       } catch (err) {
         setError(err instanceof Error ? err.message : "文件解析失败");
@@ -380,10 +380,14 @@ function PreviewStep({
             ))}
           </div>
           <div style={{ marginTop: 10, display: "flex", gap: 14, fontSize: 12 }}>
-            {(["skip", "update"] as const).map((s) => (
+            {(["merge", "skip", "update"] as const).map((s) => (
               <label key={s} style={{ display: "flex", alignItems: "center", gap: 5, cursor: "pointer" }}>
                 <input type="radio" checked={strategy === s} onChange={() => setStrategy(s)} />
-                {s === "skip" ? "跳过重复记录" : "更新已有记录（连同书摘整体替换）"}
+                {s === "merge"
+                  ? "合并重复记录（补齐缺失信息、书摘去重并入）"
+                  : s === "skip"
+                    ? "跳过重复记录"
+                    : "更新已有记录（连同书摘整体替换）"}
               </label>
             ))}
           </div>

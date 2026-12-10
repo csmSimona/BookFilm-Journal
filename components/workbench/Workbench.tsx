@@ -16,6 +16,7 @@ import { singlePosterHeight, ticketBodyWidth } from "@/components/poster/single/
 import { exportPosterPng } from "@/lib/export";
 import { EditorPanel } from "@/components/editor/EditorPanel";
 import { AnnualEditor } from "@/components/editor/AnnualEditor";
+import { ImportPanel } from "@/components/editor/ImportPanel";
 import { SingleEditor } from "./SingleEditor";
 import { SingleStage } from "./SingleStage";
 import { TopBar } from "./TopBar";
@@ -150,6 +151,8 @@ export function Workbench() {
             <AnnualEditor />
           ) : mode === "single" ? (
             <SingleEditor />
+          ) : mode === "import" ? (
+            <ImportPanel />
           ) : (
             <EditorPanel />
           )}

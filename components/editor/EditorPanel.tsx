@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Plus } from "lucide-react";
 import {
   monthKey,
@@ -10,9 +10,6 @@ import {
   usePeriodKeys,
   useViewDoc,
 } from "@/store/useJournalStore";
-import { parseLaketable } from "@/lib/laketable";
-import type { ImportedEntry } from "@/lib/laketable";
-import { useReadingJournalStore } from "@/store/useReadingJournalStore";
 import { CATEGORY_META, FAVORITE_SPECIAL_VALUES, MONTH_CN, flattenWorks } from "@/lib/types";
 import type { Category, PeriodMode, Work } from "@/lib/types";
 import { WorkItem } from "./WorkItem";
@@ -426,114 +423,6 @@ function WorkSection({ category, docKey }: { category: Category; docKey?: string
   );
 }
 
-function ImportSection() {
-  const importEntries = useJournalStore((s) => s.importEntries);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [report, setReport] = useState<string | null>(null);
-
-  async function handleFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
-    setBusy(true);
-    setReport(null);
-    try {
-      const all: ImportedEntry[] = [];
-      let skipped = 0;
-      for (const file of Array.from(files)) {
-        const result = parseLaketable(await file.text());
-        all.push(...result.entries);
-        skipped += result.skipped;
-      }
-      if (all.length === 0) {
-        setReport(
-          skipped > 0 ? `没有可导入的记录（${skipped} 条缺少标题或日期）` : "文件中没有记录",
-        );
-        return;
-      }
-      const stats = importEntries(all);
-      // 导入互通：书籍条目同步进阅读手账库（已有同书自动跳过、不动书摘）
-      let synced = 0;
-      try {
-        synced = await useReadingJournalStore.getState().syncFromMonthly(all);
-      } catch (err) {
-        console.warn("同步阅读手账库失败", err);
-      }
-      setReport(
-        `已归档 ${stats.books} 本书、${stats.films} 部影片，覆盖 ${stats.months} 个月份，已跳到最新月份。` +
-          (stats.duplicates ? `跳过重复 ${stats.duplicates} 条。` : "") +
-          (skipped ? `另有 ${skipped} 条缺少标题或日期，未导入。` : "") +
-          (synced > 0 ? `其中 ${synced} 本书已同步进阅读手账。` : ""),
-      );
-    } catch (error) {
-      setReport(error instanceof Error ? `导入失败：${error.message}` : "导入失败，请检查文件格式");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="border-b border-[#E8E3D8] px-7 pb-6 pt-6">
-      <div className="u-label text-[8px]!">IMPORT — 导入书影记录</div>
-      <p className="mt-2 text-[10px] leading-relaxed tracking-[0.04em] text-[#AAA295]">
-        支持语雀多维表格导出的 .laketable 文件（阅读 / 观影），自动按年月归档，可一次选择多个文件。
-      </p>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => fileRef.current?.click()}
-        className="mt-3 w-full border border-dashed border-[#DCD6C9] py-3 text-[10px] tracking-[0.16em] text-[#8C8577] transition-colors hover:border-[#B9AC94] hover:text-[#252525] disabled:opacity-60"
-      >
-        {busy ? "解析导入中…" : "选择 .laketable 文件"}
-      </button>
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".laketable,application/json"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          void handleFiles(e.target.files);
-          e.target.value = "";
-        }}
-      />
-      {report ? (
-        <p className="mt-3 text-[10px] leading-relaxed tracking-[0.04em] text-[#8A6544]">
-          {report}
-        </p>
-      ) : null}
-    </section>
-  );
-}
-
-/** 危险操作区：清空全部月度记录（含各月份作品、本期最爱、单本/年度信息），需二次确认 */
-function DangerSection() {
-  const clearAllData = useJournalStore((s) => s.clearAllData);
-
-  return (
-    <section className="px-7 pb-6 pt-6">
-      <div className="u-label text-[8px]!">DANGER ZONE — 清除数据</div>
-      <p className="mt-2 text-[10px] leading-relaxed tracking-[0.04em] text-[#AAA295]">
-        删除所有月份的书影记录、本期最爱与单本海报补充信息，操作不可恢复；配色等视觉设置保留。
-      </p>
-      <button
-        type="button"
-        onClick={() => {
-          if (
-            window.confirm(
-              "确定清空书影音月度记录的全部数据吗？\n\n将删除所有月份的书籍/电影/音乐记录、本期最爱与单本海报补充信息，且不可恢复。",
-            )
-          ) {
-            clearAllData();
-          }
-        }}
-        className="mt-3 w-full border border-dashed border-[#D8B7A9] py-3 text-[10px] tracking-[0.16em] text-[#B0553E] transition-colors hover:border-[#B0553E] hover:bg-[#B0553E]/5"
-      >
-        清除全部月度数据
-      </button>
-    </section>
-  );
-}
-
 export function EditorPanel() {
   const doc = useJournalStore(selectActiveDoc);
   const view = useViewDoc();
@@ -682,10 +571,6 @@ export function EditorPanel() {
             <AggregateEditor />
           </>
         )}
-
-        <ImportSection />
-
-        <DangerSection />
 
         <div className="px-7 py-5">
           <p className="text-[9.5px] leading-relaxed tracking-[0.06em] text-[#B3AA9A]">
