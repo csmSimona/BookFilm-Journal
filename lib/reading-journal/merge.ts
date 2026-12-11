@@ -52,6 +52,26 @@ export function sortBooks(list: JournalBook[]): JournalBook[] {
   });
 }
 
+/** 展示/装订顺序：asc 旧→新（默认，即 sortBooks 结果）；desc 新→旧（「未分类」仍固定最后） */
+export type TocOrder = "asc" | "desc";
+
+/**
+ * 按 order 返回展示顺序的书籍列表。输入应为 sortBooks 过的升序列表。
+ * desc：年份倒序、同年按读完日期倒序（最近读完在前）；无日期书始终排在最后（与目录分组一致）。
+ */
+export function orderBooks(list: JournalBook[], order: TocOrder): JournalBook[] {
+  if (order === "asc") return list;
+  return [...list].sort((a, b) => {
+    const ya = bookYear(a);
+    const yb = bookYear(b);
+    if (ya == null && yb == null) return 0;
+    if (ya == null) return 1;
+    if (yb == null) return -1;
+    if (ya !== yb) return yb - ya;
+    return (b.finishDate || b.startDate || "").localeCompare(a.finishDate || a.startDate || "");
+  });
+}
+
 /** 从一条月度记录构造手账书籍（无书摘；短评作为书评） */
 function monthlyBookFromWork(
   work: Omit<Work, "id">,

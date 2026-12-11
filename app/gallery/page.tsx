@@ -66,7 +66,7 @@ export default function GalleryPage() {
           月度海报与三张年度海报互不影响；在工作台中通过「主题」入口即可一键切换并按月 / 按年独立保存。
         </p>
         <Link
-          href="/"
+          href="/workbench"
           className="mt-4 inline-block border border-[#D8D1C2] px-3 py-1.5 text-[10px] tracking-[0.14em] text-[#5B5548] transition-colors hover:border-[#B9AC94] hover:text-[#252525]"
         >
           ← 返回工作台

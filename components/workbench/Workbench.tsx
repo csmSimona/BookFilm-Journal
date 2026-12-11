@@ -128,7 +128,7 @@ export function Workbench() {
       <div className="flex h-dvh items-center justify-center bg-[#F5F3EE]">
         <div className="text-center">
           <div className="font-serif text-[22px] tracking-[0.22em] text-[#252525]">
-            MONTHLY JOURNAL
+            书影志
           </div>
           <div className="u-label mt-4">加载中…</div>
         </div>

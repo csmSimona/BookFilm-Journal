@@ -1,24 +1,30 @@
 import { useState } from "react";
 import { bookYear } from "@/lib/reading-journal/paginate";
 import type { JournalBook } from "@/lib/reading-journal/types";
+import type { TocOrder } from "@/lib/reading-journal/merge";
 import { ACCENT, ACCENT_SOFT, LINE, SOFT } from "./pages/shared";
 
 /**
  * 两级目录：第一级年份（含每年读完数量、可折叠），第二级书名（点击跳书）。
- * 年份升序（从早到晚，未分类最后），同年按 books 已排序顺序（读完时间升序）展示。
+ * 排序可切换：从旧到新（默认）/ 从新到旧；「未分类」始终在最后，同年按读完时间同向排序。
+ * 排序状态由父层（ReadingJournalApp）管理——目录与正文装订顺序共用同一来源。
  * 视觉：中性色基底，选中态使用强调色。
  */
 export function TocDrawer({
   books,
   currentBookId,
+  order,
+  onOrderChange,
   onSelect,
 }: {
   books: JournalBook[];
   currentBookId: string | null;
+  order: TocOrder;
+  onOrderChange: (order: TocOrder) => void;
   onSelect: (id: string) => void;
 }) {
-  const groups = groupByYear(books);
-  // 默认展开当前书所在年份；无则展开最新（最后一个）年份
+  const groups = groupByYear(books, order);
+  // 默认展开当前书所在年份；无则展开最靠近顶部的内容年份
   const [expanded, setExpanded] = useState<Set<string>>(() => {
     const current = currentBookId ? books.find((b) => b.id === currentBookId) : undefined;
     if (current) {
@@ -26,22 +32,60 @@ export function TocDrawer({
       const label = y ? String(y) : "未分类";
       if (groups.some((g) => g.label === label)) return new Set([label]);
     }
-    const last = groups[groups.length - 1]?.label;
-    return new Set(last && last !== "未分类" ? [last] : groups.length ? [groups[0].label] : []);
+    const first = groups[0]?.label;
+    return new Set(first && first !== "未分类" ? [first] : groups.length ? [groups[0].label] : []);
   });
 
   return (
     <div style={{ padding: "18px 14px 24px", overflowY: "auto", height: "100%" }}>
       <div
         style={{
-          fontSize: 9,
-          letterSpacing: ".26em",
-          color: SOFT,
-          fontFamily: "var(--font-inter), sans-serif",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
           padding: "4px 10px 14px",
         }}
       >
-        CONTENTS · 目录
+        <div
+          style={{
+            fontSize: 9,
+            letterSpacing: ".26em",
+            color: SOFT,
+            fontFamily: "var(--font-inter), sans-serif",
+          }}
+        >
+          CONTENTS · 目录
+        </div>
+        <button
+          type="button"
+          onClick={() => onOrderChange(order === "asc" ? "desc" : "asc")}
+          title={order === "asc" ? "当前：从旧到新，点击切换为从新到旧" : "当前：从新到旧，点击切换为从旧到新"}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 5,
+            fontSize: 9,
+            letterSpacing: ".1em",
+            color: SOFT,
+            background: "transparent",
+            border: "1px solid transparent",
+            borderRadius: 3,
+            padding: "3px 6px",
+            cursor: "pointer",
+            fontFamily: "var(--font-inter), sans-serif",
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.color = ACCENT;
+            e.currentTarget.style.borderColor = LINE;
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.color = SOFT;
+            e.currentTarget.style.borderColor = "transparent";
+          }}
+        >
+          <span style={{ fontSize: 10 }}>{order === "asc" ? "↑" : "↓"}</span>
+          {order === "asc" ? "旧 → 新" : "新 → 旧"}
+        </button>
       </div>
       {groups.length === 0 && <div style={{ padding: "8px 10px", fontSize: 12, color: SOFT }}>暂无书籍</div>}
       {groups.map((group) => {
@@ -143,8 +187,15 @@ export function TocDrawer({
   );
 }
 
-/** 年份分组：按 bookYear 归档；年份升序（从早到晚），「未分类」固定在最后 */
-function groupByYear(books: JournalBook[]): { label: string; books: JournalBook[] }[] {
+/**
+ * 年份分组：按 bookYear 归档；「未分类」固定在最后。
+ * order="asc"（旧→新）：年份与同年书籍均按时间升序（books 传入时已按读完时间升序）。
+ * order="desc"（新→旧）：整体倒序。
+ */
+function groupByYear(
+  books: JournalBook[],
+  order: TocOrder,
+): { label: string; books: JournalBook[] }[] {
   const map = new Map<string, JournalBook[]>();
   for (const book of books) {
     const y = bookYear(book);
@@ -153,11 +204,18 @@ function groupByYear(books: JournalBook[]): { label: string; books: JournalBook[
     list.push(book);
     map.set(label, list);
   }
-  return [...map.entries()]
+  const groups = [...map.entries()]
     .sort((a, b) => {
       if (a[0] === "未分类") return 1;
       if (b[0] === "未分类") return -1;
       return Number(a[0]) - Number(b[0]);
     })
     .map(([label, list]) => ({ label, books: list }));
+  if (order === "desc") {
+    // 「未分类」仍在最后，其余整体倒序；同年书籍顺序也倒过来（新读完的在前）
+    const uncategorized = groups.filter((g) => g.label === "未分类");
+    const rest = groups.filter((g) => g.label !== "未分类").reverse();
+    return [...rest, ...uncategorized].map((g) => ({ ...g, books: [...g.books].reverse() }));
+  }
+  return groups;
 }

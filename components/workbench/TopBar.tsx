@@ -41,11 +41,11 @@ export function TopBar({
       <div className="flex min-w-0 items-center gap-3">
         <span className="h-[7px] w-[7px] shrink-0 bg-[#8A6544]" />
         <span className="font-serif text-[14px] tracking-[0.2em] text-[#252525] lg:text-[15px]">
-          MONTHLY JOURNAL
+          书影志
         </span>
         <span className="hidden h-4 w-px bg-[#D8D1C2] sm:block" />
         <span className="hidden text-[10.5px] tracking-[0.24em] text-[#8C8577] sm:block">
-          书影音月度记录
+          BOOKFILM JOURNAL
         </span>
 
         {/* 月度 / 年度 / 单本 切换 */}

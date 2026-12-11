@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useReadingJournalStore } from "@/store/useReadingJournalStore";
 import { useJournalStore } from "@/store/useJournalStore";
 import { paginateAllBooks } from "@/lib/reading-journal/paginate";
-import { mergeBooks } from "@/lib/reading-journal/merge";
+import { mergeBooks, orderBooks, type TocOrder } from "@/lib/reading-journal/merge";
 import { downloadEpub } from "@/lib/reading-journal/export-epub";
 import { downloadJournalHtml } from "@/lib/reading-journal/export-html";
 import { downloadBooksExcel, downloadBooksJson } from "@/lib/reading-journal/export-data";
@@ -46,6 +46,25 @@ export function ReadingJournalApp() {
   const singleMetas = useJournalStore((s) => s.singleMetas);
   const books = useMemo(() => mergeBooks(importedBooks, docs, singleMetas), [importedBooks, docs, singleMetas]);
 
+  // ── 展示顺序（旧→新 / 新→旧，localStorage 持久化）：目录与正文装订共用 ──
+  const [bookOrder, setBookOrder] = useState<TocOrder>(() => {
+    if (typeof window === "undefined") return "asc";
+    try {
+      return window.localStorage.getItem("rj-toc-order") === "desc" ? "desc" : "asc";
+    } catch {
+      return "asc";
+    }
+  });
+  const changeBookOrder = useCallback((next: TocOrder) => {
+    setBookOrder(next);
+    try {
+      window.localStorage.setItem("rj-toc-order", next);
+    } catch {
+      /* 存储不可用时静默 */
+    }
+  }, []);
+  const orderedBooks = useMemo(() => orderBooks(books, bookOrder), [books, bookOrder]);
+
   /** 导出进行中（下载封面/字体/打包较慢，防重复点击） */
   const [exporting, setExporting] = useState(false);
   /** 导出范围选择弹层 */
@@ -63,7 +82,7 @@ export function ReadingJournalApp() {
       setExporting(true);
       try {
         if (format === "html") {
-          await downloadJournalHtml(selected, { embedFont, markers });
+          await downloadJournalHtml(selected, { embedFont, markers, order: bookOrder });
         } else if (format === "excel") {
           downloadBooksExcel(selected);
         } else if (format === "json") {
@@ -79,7 +98,7 @@ export function ReadingJournalApp() {
         setExporting(false);
       }
     },
-    [exporting],
+    [exporting, bookOrder],
   );
 
   const [tocOpen, setTocOpen] = useState(true);
@@ -157,12 +176,12 @@ export function ReadingJournalApp() {
     window.localStorage.setItem("rj-font-choice", id);
   }, []);
 
-  // ── 整本手账连续装订：所有书页面串联 + 每本书起始页 ──
+  // ── 整本手账连续装订：所有书页面串联 + 每本书起始页（顺序跟随展示排序）──
   const { pages: allPages, bookStartPage, bookPageCounts } = useMemo(
-    () => paginateAllBooks(books),
-    [books],
+    () => paginateAllBooks(orderedBooks),
+    [orderedBooks],
   );
-  const bookMap = useMemo(() => Object.fromEntries(books.map((b) => [b.id, b])), [books]);
+  const bookMap = useMemo(() => Object.fromEntries(orderedBooks.map((b) => [b.id, b])), [orderedBooks]);
   /** 全局页 → 所属书籍 id（空白装订页沿用前一本书） */
   const pageBookIds = useMemo(() => allPages.map((p) => p.bookId ?? null), [allPages]);
   const pagesHash = useMemo(() => allPages.map((p) => p.id).join(","), [allPages]);
@@ -180,7 +199,7 @@ export function ReadingJournalApp() {
 
   // 当前页所属书籍：目录高亮 / 顶部书名 / 进度记录都以它为准（翻页跨书时自动联动）
   const pageIdx = Math.min(currentPage, Math.max(0, allPages.length - 1));
-  const activeBookId = pageBookIds[pageIdx] ?? currentBookId ?? books[0]?.id ?? null;
+  const activeBookId = pageBookIds[pageIdx] ?? currentBookId ?? orderedBooks[0]?.id ?? null;
   const book = activeBookId ? bookMap[activeBookId] ?? null : null;
 
   const handleFlipEvent = useCallback(
@@ -205,7 +224,7 @@ export function ReadingJournalApp() {
         let target = specIdx;
         if (target < 0) {
           // 挂载期 currentPage 仍为 0，须以 store 还原的 lastBookId（currentBookId）为准
-          const bid = currentBookId ?? activeBookId ?? books[0]?.id ?? null;
+          const bid = currentBookId ?? activeBookId ?? orderedBooks[0]?.id ?? null;
           const start = bid ? bookStartPage[bid] ?? 0 : 0;
           const count = bid ? bookPageCounts[bid] ?? 1 : 1;
           const saved = bid ? progress[bid] ?? 0 : 0;
@@ -218,7 +237,7 @@ export function ReadingJournalApp() {
       }
     },
     // pages 变化（数据重建）后重新恢复进度；jump 变化触发定位
-    [allPages, bookStartPage, bookPageCounts, books, activeBookId, currentBookId, progress, jump?.specId],
+    [allPages, bookStartPage, bookPageCounts, orderedBooks, activeBookId, currentBookId, progress, jump?.specId],
   );
 
   /** 目录点击：翻到该书第一页（新书总是从扉页开始） */
@@ -285,7 +304,7 @@ export function ReadingJournalApp() {
         }}
       >
         <Link
-          href="/"
+          href="/workbench"
           style={{ fontSize: 11, letterSpacing: ".1em", color: SOFT, textDecoration: "none", flexShrink: 0 }}
         >
           ←{portrait ? "" : " 返回工作台"}
@@ -436,7 +455,13 @@ export function ReadingJournalApp() {
               boxShadow: portrait ? "6px 0 20px rgba(37,42,43,.08)" : undefined,
             }}
           >
-            <TocDrawer books={books} currentBookId={activeBookId} onSelect={selectBook} />
+            <TocDrawer
+              books={books}
+              currentBookId={activeBookId}
+              order={bookOrder}
+              onOrderChange={changeBookOrder}
+              onSelect={selectBook}
+            />
           </aside>
         )}
 
@@ -496,7 +521,7 @@ export function ReadingJournalApp() {
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
       <ExportDialog
         open={exportOpen}
-        books={books}
+        books={orderedBooks}
         exporting={exporting}
         markers={markers}
         variant={exportVariant}

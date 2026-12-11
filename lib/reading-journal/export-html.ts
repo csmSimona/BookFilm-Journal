@@ -15,6 +15,7 @@ import {
   type MarkerSelection,
 } from "./markers";
 import { escapeHtml, iconParagraphs, markerCss, paragraphs, shortDate, stars } from "./export-epub";
+import { sortBooks, type TocOrder } from "./merge";
 
 const ACCENT = "#3E5F55";
 const INK = "#252A2B";
@@ -284,12 +285,28 @@ body {
 .drawer.open { transform: translateX(0); }
 .drawer h3 {
   margin: 0;
-  padding: 0 20px 10px;
+  padding: 0 14px 10px 20px;
   font-size: 13px;
   letter-spacing: 0.2em;
   color: var(--accent);
   border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
+#toc-order {
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  color: var(--soft);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 3px 7px;
+  cursor: pointer;
+  flex-shrink: 0;
+  letter-spacing: 0.08em;
+}
+#toc-order:hover { color: var(--accent); border-color: var(--accent); }
 .drawer .year {
   display: flex;
   align-items: center;
@@ -491,7 +508,13 @@ ${markerCss("thought", markers.thought, effectiveMarkerColor(markers, "thought")
 }
 `;
 
-const JOURNAL_HTML_JS = (indexJson: string, hasEntries: boolean, handStack: string, embedFont: boolean): string => `
+const JOURNAL_HTML_JS = (
+  indexJson: string,
+  hasEntries: boolean,
+  handStack: string,
+  embedFont: boolean,
+  initialDesc: boolean,
+): string => `
 (function () {
   var INDEX = ${indexJson};
   var panel = document.getElementById("search-panel");
@@ -559,6 +582,48 @@ const JOURNAL_HTML_JS = (indexJson: string, hasEntries: boolean, handStack: stri
       drawer.classList.remove("open");
       mask.classList.remove("open");
     }
+  });
+
+  /* 目录排序切换：旧→新 / 新→旧（「未分类」固定最后），偏好存 localStorage */
+  var orderBtn = document.getElementById("toc-order");
+  /* 初始方向：优先用本机保存的偏好，否则用导出时的排序方向 */
+  var descOrder = ${initialDesc ? "true" : "false"};
+  var savedTocOrder = null;
+  try { savedTocOrder = localStorage.getItem("rj-export-toc-order"); } catch (err) {}
+  if (savedTocOrder != null) descOrder = savedTocOrder === "desc";
+  function applyTocOrder(desc) {
+    var groups = Array.prototype.slice.call(drawer.querySelectorAll(".group"));
+    var tail = [];
+    var rest = [];
+    groups.forEach(function (g) {
+      if (g.getAttribute("data-year") === "na") tail.push(g);
+      else rest.push(g);
+    });
+    /* 按原始序号纯排序（幂等），不依赖当前 DOM 顺序 */
+    rest.sort(function (a, b) {
+      return Number(a.getAttribute("data-year")) - Number(b.getAttribute("data-year"));
+    });
+    if (desc) rest.reverse();
+    rest.concat(tail).forEach(function (g) {
+      var links = Array.prototype.slice.call(g.querySelectorAll("a"));
+      links.sort(function (a, b) {
+        return Number(a.getAttribute("data-ord")) - Number(b.getAttribute("data-ord"));
+      });
+      if (desc) links.reverse();
+      links.forEach(function (a) { g.appendChild(a); });
+      drawer.appendChild(g);
+    });
+    tail.forEach(function (g) { drawer.appendChild(g); });
+    orderBtn.textContent = desc ? "\\u2193 新 \\u2192 旧" : "\\u2191 旧 \\u2192 新";
+    orderBtn.title = desc
+      ? "当前：从新到旧，点击切换为从旧到新"
+      : "当前：从旧到新，点击切换为从新到旧";
+  }
+  applyTocOrder(descOrder);
+  orderBtn.addEventListener("click", function () {
+    descOrder = !descOrder;
+    try { localStorage.setItem("rj-export-toc-order", descOrder ? "desc" : "asc"); } catch (err) {}
+    applyTocOrder(descOrder);
   });
 
   ${hasEntries ? `
@@ -641,12 +706,18 @@ const JOURNAL_HTML_JS = (indexJson: string, hasEntries: boolean, handStack: stri
 
 /**
  * 构建整本阅读手账的单文件 HTML 字符串。
+ * 书籍章节按传入数组顺序装订（调用方传展示顺序，即当前排序方向下的顺序）。
  * @param options.fontData 手写字体二进制（非 null 时 base64 内嵌）
  * @param options.markers 书摘/想法前标识样式（默认文本徽标）
+ * @param options.order 导出时的排序方向（作为导出文件内目录排序的初始方向）
  */
 export function buildJournalHtml(
   books: JournalBook[],
-  options: { fontData?: ArrayBuffer | null; markers?: MarkerSelection } = {},
+  options: {
+    fontData?: ArrayBuffer | null;
+    markers?: MarkerSelection;
+    order?: TocOrder;
+  } = {},
 ): string {
   const markers = options.markers ?? { quote: "badge", thought: "badge" };
   const fontData = options.fontData ?? null;
@@ -662,17 +733,23 @@ export function buildJournalHtml(
     .map((book, i) => `  <section class="book" id="b${i}">\n    ${bookSectionHtml(book, i, markers)}\n  </section>`)
     .join("\n");
 
-  // 目录（按年份分组；年份行可点击展开/收起）
-  const groups: { year: string; books: string[] }[] = [];
+  // data-ord 取「旧→新」规范序号（与传入数组方向无关），保证导出文件内排序切换语义稳定
+  const ordMap = new Map(sortBooks(books).map((b, i) => [b.id, i]));
+
+  // 目录（按传入顺序分组——即当前展示顺序；年份行可点击展开/收起；data-year/data-ord 供运行时排序切换）
+  const groups: { year: string; raw: string; books: string[] }[] = [];
   books.forEach((b, i) => {
+    const ord = ordMap.get(b.id) ?? i;
     const year = (b.finishDate || b.startDate || "").slice(0, 4) || "未分类";
     const label = /^\d{4}$/.test(year) ? year + " 年" : year;
+    const raw = /^\d{4}$/.test(year) ? year : "na";
+    const link = `<a href="#b${i}" data-ord="${ord}">${escapeHtml(b.title || "未命名")}</a>`;
     const last = groups[groups.length - 1];
-    if (last && last.year === label) last.books.push(`<a href="#b${i}">${escapeHtml(b.title || "未命名")}</a>`);
-    else groups.push({ year: label, books: [`<a href="#b${i}">${escapeHtml(b.title || "未命名")}</a>`] });
+    if (last && last.year === label) last.books.push(link);
+    else groups.push({ year: label, raw, books: [link] });
   });
   const tocItems = groups.map(
-    (g) => `<div class="group">
+    (g) => `<div class="group" data-year="${g.raw}">
     <div class="year"><span>${escapeHtml(g.year)}</span><span class="arrow">▾</span></div>
     ${g.books.join("\n    ")}
   </div>`,
@@ -684,6 +761,7 @@ export function buildJournalHtml(
     books.some((b) => b.notes.length || b.reviewContent.trim() || b.description.trim()),
     handStack,
     embedFont,
+    options.order === "desc",
   );
 
   // 字体面板选项（预览文字以各自字体渲染）
@@ -725,7 +803,7 @@ ${fontPanelHtml}
 <div id="search-panel" class="search-panel"></div>
 <div id="mask" class="mask"></div>
 <nav id="drawer" class="drawer">
-  <h3>目 录</h3>
+  <h3><span>目 录</span><button id="toc-order" type="button" title="切换目录排序">↑ 旧 → 新</button></h3>
   ${tocItems.join("\n  ")}
 </nav>
 
@@ -750,7 +828,7 @@ ${sections}
  */
 export async function downloadJournalHtml(
   books: JournalBook[],
-  options: { embedFont?: boolean; markers?: MarkerSelection } = {},
+  options: { embedFont?: boolean; markers?: MarkerSelection; order?: TocOrder } = {},
 ): Promise<void> {
   let fontData: ArrayBuffer | null = null;
   if (options.embedFont) {
@@ -761,7 +839,7 @@ export async function downloadJournalHtml(
       /* 字体获取失败不阻断导出 */
     }
   }
-  const html = buildJournalHtml(books, { fontData, markers: options.markers });
+  const html = buildJournalHtml(books, { fontData, markers: options.markers, order: options.order });
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

@@ -41,8 +41,9 @@ const notoSansSC = Noto_Sans_SC({
 });
 
 export const metadata: Metadata = {
-  title: "Monthly Journal — 书影音月度记录",
-  description: "记录每个月读过的书、看过的电影与听过的音乐，生成一本属于自己的月度杂志。",
+  title: "书影志 · BookFilm Journal — 书影音海报与阅读手账",
+  description:
+    "记录读过的书、看过的电影与听过的音乐：月度杂志海报、单本作品海报、可翻页的数字阅读手账，全部本地保存。",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
